@@ -14,7 +14,7 @@ type Source struct {
 	Invokes          map[string]string `json:"invokes"` // skill ID -> invocation name
 	Resources        []Resource        `json:"resources"`
 	ResourceBinding  string            `json:"resource_binding"` // caller lines appended to the Resource Binding section
-	MCP              map[string]Server `json:"mcp"`              // declared servers, which become Codex dependencies
+	MCP              map[string]Server `json:"mcp"`              // declared servers for {MCP_CALL} and the mcp_dependencies contract
 	OS               string            `json:"os"`               // GOOS of the install machine; only "windows" changes output
 	Claude           ClaudeOptions     `json:"claude"`
 	Codex            CodexOptions      `json:"codex"`

@@ -1,0 +1,66 @@
+contract	harness	input	type	key	value
+ask_tool	claude-code		text		AskUserQuestion
+ask_tool	opencode		text		question
+ask_tool	codex		text		request_user_input or request_user_input_async
+ask_tool	pi		text		ask_user_question
+ask_tool	antigravity		text		ask_question
+mcp_call	claude-code		direct		""
+mcp_call	opencode		direct		""
+mcp_call	codex		direct		""
+mcp_call	pi		proxy		mcp
+mcp_call	antigravity		direct		""
+mcp_call	cursor		direct		""
+skill_name	claude-code		rule		alias
+skill_name	opencode		rule		alias
+skill_name	codex		rule		id
+skill_name	pi		rule		hyphenated-alias
+skill_name	antigravity		rule		id
+skill_name	cursor		rule		id
+peer_invocation	claude-code		prefix		/
+peer_invocation	claude-code		rule		alias
+peer_invocation	opencode		prefix		@
+peer_invocation	opencode		rule		id
+peer_invocation	codex		prefix		$
+peer_invocation	codex		rule		alias
+peer_invocation	pi		prefix		/skill:
+peer_invocation	pi		rule		hyphenated-alias
+peer_invocation	antigravity		prefix		/
+peer_invocation	antigravity		rule		id
+peer_invocation	cursor		prefix		/
+peer_invocation	cursor		rule		alias
+when_to_use	claude-code		frontmatter	when_to_use	""
+argument_hint	claude-code		frontmatter	argument-hint	""
+arguments	claude-code		frontmatter	arguments	""
+display_name	codex		openai	interface.display_name	""
+short_description	codex		openai	interface.short_description	""
+default_prompt	codex		openai	interface.default_prompt	""
+mcp_dependencies	codex		openai	dependencies.tools	""
+invocation_policy	claude-code	explicit-only	frontmatter	disable-model-invocation	true
+invocation_policy	claude-code	explicit-only	frontmatter	user-invocable	true
+invocation_policy	claude-code	model-eligible	frontmatter	disable-model-invocation	false
+invocation_policy	opencode	explicit-only	frontmatter	disable-model-invocation	true
+invocation_policy	opencode	model-eligible	frontmatter	disable-model-invocation	false
+invocation_policy	codex	explicit-only	openai	policy.allow_implicit_invocation	false
+invocation_policy	codex	model-eligible	openai	policy.allow_implicit_invocation	true
+invocation_policy	pi	explicit-only	frontmatter	disable-model-invocation	true
+invocation_policy	pi	model-eligible	frontmatter	disable-model-invocation	false
+invocation_policy	antigravity	explicit-only	frontmatter	disable-model-invocation	true
+invocation_policy	antigravity	model-eligible	frontmatter	disable-model-invocation	false
+invocation_policy	cursor	explicit-only	frontmatter	disable-model-invocation	true
+invocation_policy	cursor	model-eligible	frontmatter	disable-model-invocation	false
+user_invocable	claude-code		frontmatter	user-invocable	""
+disallowed_tools	claude-code		frontmatter	disallowed-tools	""
+user_skills	claude-code		path	home	.claude/skills
+user_skills	opencode		path	xdg_config_home	opencode/skills
+user_skills	opencode		path	home	.config/opencode/skills
+user_skills	codex		path	codex_home	skills
+user_skills	codex		path	home	.codex/skills
+user_skills	pi		path	pi_coding_agent_dir	skills
+user_skills	pi		path	home	.pi/agent/skills
+user_skills	antigravity		path	home	.gemini/config/skills
+user_skills	cursor		path	home	.cursor/skills
+project_skills	claude-code		path	project	.claude/skills
+project_skills	opencode		path	project	.opencode/skills
+project_skills	codex		path	project	.codex/skills
+project_skills	pi		path	project	.pi/skills
+project_skills	antigravity		path	project	.agents/skills

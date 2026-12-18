@@ -6,6 +6,15 @@ It is a pure mapping: it owns the native `SKILL.md` and Codex `agents/openai.yam
 
 Host policy is caller text: prepend sections such as tool availability guidance to `body`, and pass lines for the Resource Binding section, such as Codex network escalation, in `resource_binding`.
 
+## Host mappings
+
+What differs between hosts is data in [skill/contracts.tsv](skill/contracts.tsv), [skill/capabilities.tsv](skill/capabilities.tsv), and [skill/bindings.tsv](skill/bindings.tsv). The Go code keeps the shared formats and the algorithm behind each binding `type`.
+
+- A binding applies only when its contract is listed and its host's support is `native` (the host's own name or field) or `extension` (from an extension package the caller installs). `unknown` marks a contract AAC does not map on that host.
+- A `frontmatter` or `openai` binding with an `input` writes its `value` when the source value equals it; one without passes the source value through.
+- Row order matters per host: keys keep the order rows first write them within each section, the first row to write a key wins, and the first `path` row whose root is set wins.
+- The tables are rectangular and use standard quoting; write an empty last cell as `""` because editors drop trailing tabs.
+
 ## CLI
 
 ```sh

@@ -49,28 +49,36 @@ func (r Result) Files() map[string]File {
 
 // Compile resolves one target without reading files or installed state.
 func Compile(target string, src Source) (Result, error) {
-	d, ok := targets[target]
+	h, ok := harnesses[target]
 	if !ok {
 		return Result{}, fmt.Errorf("unknown target %q", target)
 	}
 	if err := src.validate(); err != nil {
 		return Result{}, err
 	}
-	body, err := src.bind(target, d)
+	body, err := src.bind(h)
 	if err != nil {
 		return Result{}, err
 	}
 	if !strings.HasSuffix(body, "\n") {
 		body += "\n"
 	}
-	header := src.frontMatter(target, d)
-	if src.InvocationPolicy == ExplicitOnly {
+	name, err := h.name("skill_name", src.Name, src.InvocationName)
+	if err != nil {
+		return Result{}, err
+	}
+	invocations, err := h.invocations(src.Invokes)
+	if err != nil {
+		return Result{}, err
+	}
+	inputs := src.inputs()
+	header := fmt.Sprintf("---\nname: %s\ndescription: %s\n%s---\n\n", yamlName(name), strconv.Quote(src.Description), h.fields("frontmatter", inputs))
+	if src.InvocationPolicy == ExplicitOnly && h.supports["invocation_policy"] {
 		header += explicitOnly + "\n\n"
 	}
-	result := Result{Preamble: header + d.invocations(src.Invokes) + src.resources(), Body: body}
+	result := Result{Preamble: header + invocations + src.resources(), Body: body, OpenAI: h.fields("openai", inputs)}
 	generated := []string{skillPath}
-	if target == "codex" {
-		result.OpenAI = src.openAI()
+	if result.OpenAI != "" {
 		generated = append(generated, openAIPath)
 	}
 	if result.resources, err = src.layout(generated); err != nil {
@@ -155,14 +163,17 @@ func yamlName(name string) string {
 }
 
 // bind resolves host tool and MCP placeholders.
-func (s Source) bind(target string, d dialect) (string, error) {
+func (s Source) bind(h *harness) (string, error) {
 	body := s.Body
 	if strings.Contains(body, "{ASK_TOOL}") {
-		if d.ask == "" {
-			return "", fmt.Errorf("%s has no binding for {ASK_TOOL}", target)
+		ask, ok := h.value("ask_tool", "text")
+		if !ok {
+			return "", fmt.Errorf("%s has no binding for {ASK_TOOL}", h.target)
 		}
-		body = strings.ReplaceAll(body, "{ASK_TOOL}", d.ask)
+		body = strings.ReplaceAll(body, "{ASK_TOOL}", ask)
 	}
+	_, direct := h.value("mcp_call", "direct")
+	proxy, proxied := h.value("mcp_call", "proxy")
 	var b strings.Builder
 	for {
 		before, rest, found := strings.Cut(body, "{MCP_CALL:")
@@ -175,56 +186,119 @@ func (s Source) bind(target string, d dialect) (string, error) {
 			return "", fmt.Errorf("unterminated {MCP_CALL: placeholder")
 		}
 		server, tool, _ := strings.Cut(ref, "/")
-		call := s.MCP[server].Tools[tool][target]
-		if call == "" {
-			return "", fmt.Errorf("%s has no binding for {MCP_CALL:%s}", target, ref)
+		call := s.MCP[server].Tools[tool][h.target]
+		if call == "" || !direct && !proxied {
+			return "", fmt.Errorf("%s has no binding for {MCP_CALL:%s}", h.target, ref)
 		}
-		if d.proxy != "" {
-			call = fmt.Sprintf("%s({ tool: %q, args: {...} })", d.proxy, call)
+		if proxied {
+			call = fmt.Sprintf("%s({ tool: %q, args: {...} })", proxy, call)
 		}
 		b.WriteString(call)
 		body = after
 	}
 }
 
-func (s Source) frontMatter(target string, d dialect) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "---\nname: %s\ndescription: %s\n", yamlName(d.name(s.Name, s.InvocationName)), strconv.Quote(s.Description))
-	claude := target == "claude-code"
-	if claude {
-		writeString(&b, "when_to_use", s.Claude.WhenToUse)
-		writeString(&b, "argument-hint", s.Claude.ArgumentHint)
-		writeList(&b, "arguments", s.Claude.Arguments)
+// inputs maps each contract that reads a source field to its value.
+func (s Source) inputs() map[string]any {
+	return map[string]any{
+		"when_to_use":       s.Claude.WhenToUse,
+		"argument_hint":     s.Claude.ArgumentHint,
+		"arguments":         s.Claude.Arguments,
+		"display_name":      cmp.Or(s.InvocationName, s.Name),
+		"short_description": s.Codex.ShortDescription,
+		"default_prompt":    s.Codex.DefaultPrompt,
+		"mcp_dependencies":  s.MCP,
+		"invocation_policy": s.InvocationPolicy,
+		"user_invocable":    s.Claude.UserInvocable,
+		"disallowed_tools":  s.Claude.DisallowedTools,
 	}
-	if target != "codex" && s.InvocationPolicy != "" {
-		fmt.Fprintf(&b, "disable-model-invocation: %t\n", s.InvocationPolicy == ExplicitOnly)
-	}
-	if claude {
-		if s.InvocationPolicy == ExplicitOnly {
-			b.WriteString("user-invocable: true\n")
-		} else if s.Claude.UserInvocable != nil {
-			fmt.Fprintf(&b, "user-invocable: %t\n", *s.Claude.UserInvocable)
+}
+
+// fields writes inputs through the target's bindings of kind. A dotted key
+// nests under its section; sections and the keys in each keep the order rows
+// first write them, and the first row to write a key wins.
+func (h *harness) fields(kind string, inputs map[string]any) string {
+	var sections []string // "" holds top-level keys
+	groups, written := map[string]string{}, map[string]bool{}
+	for _, r := range h.bindings {
+		if r.kind != kind || written[r.key] {
+			continue
 		}
-		writeList(&b, "disallowed-tools", s.Claude.DisallowedTools)
+		indent, section, leaf := "", "", r.key
+		if parent, child, nested := strings.Cut(r.key, "."); nested {
+			indent, section, leaf = "  ", parent, child
+		}
+		value := r.render(inputs[r.contract], indent)
+		if value == "" {
+			continue
+		}
+		if _, seen := groups[section]; !seen {
+			sections = append(sections, section)
+		}
+		written[r.key] = true
+		groups[section] += indent + leaf + ":" + value
 	}
-	b.WriteString("---\n\n")
+	var b strings.Builder
+	for _, section := range sections {
+		if section != "" {
+			b.WriteString(section + ":\n")
+		}
+		b.WriteString(groups[section])
+	}
 	return b.String()
 }
 
-func writeString(b *strings.Builder, key, value string) {
-	if value != "" {
-		fmt.Fprintf(b, "%s: %s\n", key, strconv.Quote(value))
+// render formats what follows "key:" in YAML, or "" when the row writes
+// nothing. A row with an input writes its value when the source matches it.
+func (r binding) render(input any, indent string) string {
+	if r.input != "" {
+		if input != r.input {
+			return ""
+		}
+		return " " + r.value + "\n"
 	}
+	var items strings.Builder
+	switch v := input.(type) {
+	case string:
+		if v != "" {
+			return " " + strconv.Quote(v) + "\n"
+		}
+	case *bool:
+		if v != nil {
+			return fmt.Sprintf(" %t\n", *v)
+		}
+	case []string:
+		for _, item := range v {
+			fmt.Fprintf(&items, "%s  - %s\n", indent, strconv.Quote(item))
+		}
+	case map[string]Server:
+		for _, server := range slices.Sorted(maps.Keys(v)) {
+			fmt.Fprintf(&items, "%s  - type: \"mcp\"\n%s    value: %s\n%s    description: %s\n",
+				indent, indent, strconv.Quote(server), indent, strconv.Quote(v[server].Description))
+		}
+	}
+	if items.Len() == 0 {
+		return ""
+	}
+	return "\n" + items.String()
 }
 
-func writeList(b *strings.Builder, key string, values []string) {
-	if len(values) == 0 {
-		return
+func (h *harness) invocations(peers map[string]string) (string, error) {
+	if len(peers) == 0 {
+		return "", nil
 	}
-	b.WriteString(key + ":\n")
-	for _, value := range values {
-		fmt.Fprintf(b, "  - %s\n", strconv.Quote(value))
+	prefix, _ := h.value("peer_invocation", "prefix")
+	var b strings.Builder
+	b.WriteString("## Invocation Binding\n\n")
+	for _, id := range slices.Sorted(maps.Keys(peers)) {
+		peer, err := h.name("peer_invocation", id, peers[id])
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&b, "- `%s`: invoke `%s%s`.\n", id, prefix, peer)
 	}
+	b.WriteByte('\n')
+	return b.String(), nil
 }
 
 func (s Source) resources() string {
@@ -245,27 +319,5 @@ func (s Source) resources() string {
 		b.WriteString(strings.TrimSuffix(s.ResourceBinding, "\n") + "\n")
 	}
 	b.WriteByte('\n')
-	return b.String()
-}
-
-func (s Source) openAI() string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "interface:\n  display_name: %s\n", strconv.Quote(cmp.Or(s.InvocationName, s.Name)))
-	if s.Codex.ShortDescription != "" {
-		fmt.Fprintf(&b, "  short_description: %s\n", strconv.Quote(s.Codex.ShortDescription))
-	}
-	if s.Codex.DefaultPrompt != "" {
-		fmt.Fprintf(&b, "  default_prompt: %s\n", strconv.Quote(s.Codex.DefaultPrompt))
-	}
-	if len(s.MCP) != 0 {
-		b.WriteString("dependencies:\n  tools:\n")
-		for _, server := range slices.Sorted(maps.Keys(s.MCP)) {
-			fmt.Fprintf(&b, "    - type: \"mcp\"\n      value: %s\n      description: %s\n",
-				strconv.Quote(server), strconv.Quote(s.MCP[server].Description))
-		}
-	}
-	if s.InvocationPolicy != "" {
-		fmt.Fprintf(&b, "policy:\n  allow_implicit_invocation: %t\n", s.InvocationPolicy == ModelEligible)
-	}
 	return b.String()
 }

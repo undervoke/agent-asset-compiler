@@ -1,0 +1,17 @@
+id	category	description
+ask_tool	tool	{ASK_TOOL} in the body names the host tool that asks the user a question.
+mcp_call	mcp	{MCP_CALL:server/tool} in the body becomes the source's call name for the host, directly or through a proxy tool.
+skill_name	invocation	The front matter name, from the skill ID or its invocation name.
+peer_invocation	invocation	How the Invocation Binding section invokes a peer skill: a prefix and a naming rule.
+when_to_use	metadata	When the agent should use the skill.
+argument_hint	argument	The argument hint shown when a user invokes the skill.
+arguments	argument	The named arguments the skill takes.
+display_name	metadata	The name a host UI shows, from the invocation name or the skill ID.
+short_description	metadata	The short description a host UI shows.
+default_prompt	metadata	The prompt a host UI suggests for the skill.
+mcp_dependencies	mcp	Declared MCP servers, listed as the skill's tool dependencies.
+invocation_policy	invocation	Whether the model may invoke the skill without an explicit user request.
+user_invocable	invocation	Whether a user can invoke the skill directly.
+disallowed_tools	permission	Tools withheld while the skill runs.
+user_skills	placement	Where user-scope skills live, under the first root the caller sets.
+project_skills	placement	Where project-scope skills live under the project root.
