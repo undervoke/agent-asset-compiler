@@ -1,4 +1,4 @@
-// Command agent-asset-compiler reads one skill.Source as JSON from stdin and
+// Command agent-protocol-kit reads one skill.Source as JSON from stdin and
 // writes its skill directory layout for one target as JSON on stdout.
 package main
 
@@ -10,7 +10,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/undervoke/agent-asset-compiler/skill"
+	"github.com/undervoke/agent-protocol-kit/skill"
 )
 
 func main() {
@@ -24,11 +24,11 @@ func main() {
 	flag.StringVar(&roots.PiCodingAgentDir, "pi-coding-agent-dir", "", "PI_CODING_AGENT_DIR value")
 	flag.Parse()
 	if *target == "" || flag.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: agent-asset-compiler -target TARGET [-scope SCOPE ROOTS...] < source.json")
+		fmt.Fprintln(os.Stderr, "usage: agent-protocol-kit -target TARGET [-scope SCOPE ROOTS...] < source.json")
 		os.Exit(2)
 	}
 	if err := run(*target, *scope, roots); err != nil {
-		fmt.Fprintln(os.Stderr, "agent-asset-compiler:", err)
+		fmt.Fprintln(os.Stderr, "agent-protocol-kit:", err)
 		os.Exit(1)
 	}
 }

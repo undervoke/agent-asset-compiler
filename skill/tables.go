@@ -17,7 +17,7 @@ var capabilitiesTable string
 //go:embed bindings.tsv
 var bindingsTable string
 
-// mapped are the support levels at which AAC applies a contract's bindings.
+// mapped are the support levels at which the compiler applies a contract's bindings.
 var mapped = map[string]bool{"native": true, "extension": true}
 
 // binding is a row of bindings.tsv for a contract its harness maps; kind is

@@ -1,4 +1,4 @@
-# agent-asset-compiler
+# agent-protocol-kit
 
 A build-time compiler that turns one portable skill into the native skill directory of each coding agent. For example, `{ASK_TOOL}` becomes `AskUserQuestion` in Claude Code and `question` in OpenCode.
 
@@ -10,7 +10,7 @@ Host policy is caller text: prepend sections such as tool availability guidance 
 
 What differs between hosts is data in [skill/contracts.tsv](skill/contracts.tsv), [skill/capabilities.tsv](skill/capabilities.tsv), and [skill/bindings.tsv](skill/bindings.tsv). The Go code keeps the shared formats and the algorithm behind each binding `type`.
 
-- A binding applies only when its contract is listed and its host's support is `native` (the host's own name or field) or `extension` (from an extension package the caller installs). `unknown` marks a contract AAC does not map on that host.
+- A binding applies only when its contract is listed and its host's support is `native` (the host's own name or field) or `extension` (from an extension package the caller installs). `unknown` marks a contract the compiler does not map on that host.
 - A `frontmatter` or `openai` binding with an `input` writes its `value` when the source value equals it; one without passes the source value through.
 - Row order matters per host: keys keep the order rows first write them within each section, the first row to write a key wins, and the first `path` row whose root is set wins.
 - The tables are rectangular and use standard quoting; write an empty last cell as `""` because editors drop trailing tabs.
@@ -18,9 +18,9 @@ What differs between hosts is data in [skill/contracts.tsv](skill/contracts.tsv)
 ## CLI
 
 ```sh
-go build -o aac .
-./aac -target codex < source.json
-./aac -target codex -scope user -home "$HOME" -codex-home "$CODEX_HOME" < source.json
+go build -o agent-protocol-kit .
+./agent-protocol-kit -target codex < source.json
+./agent-protocol-kit -target codex -scope user -home "$HOME" -codex-home "$CODEX_HOME" < source.json
 ```
 
 stdin is one source object; unknown fields and trailing data are errors. `name`, `description`, and `body` are required; the optional fields are the JSON tags in [skill/source.go](skill/source.go).
