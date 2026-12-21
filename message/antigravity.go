@@ -1,9 +1,9 @@
 package message
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,15 +23,16 @@ func submitAntigravity(ctx context.Context, c session.Connection, r *Receipt) er
 	defer cancel()
 	cmd := exec.CommandContext(ctx, c.Route.Executable, "agentapi", "send-message", "--title="+r.MessageID, c.ID, r.text)
 	cmd.Env = append(os.Environ(), c.Route.Env...)
-	output, err := cmd.CombinedOutput()
-	var exit *exec.ExitError
-	if err != nil && !errors.As(err, &exit) {
+	var output bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &output, &output
+	if err := cmd.Start(); err != nil {
 		return err
 	}
 	r.Submitted = true
 	r.set(Unconfirmed, "the conversation has no record of the message yet")
-	if err != nil {
-		r.set(Unconfirmed, strings.TrimSpace(string(output)))
+	// Whatever ends the command, it may have sent the message before.
+	if err := cmd.Wait(); err != nil {
+		r.set(Unconfirmed, err.Error()+": "+strings.TrimSpace(output.String()))
 	}
 	poll(ctx, 2*time.Second, func() bool { recheckAntigravity(ctx, c, r); return r.Outcome == Accepted })
 	return nil

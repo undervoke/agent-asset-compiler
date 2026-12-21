@@ -4,8 +4,6 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
-	"net"
-	"time"
 
 	"github.com/undervoke/agent-protocol-kit/session"
 )
@@ -52,14 +50,13 @@ func recheckPi(ctx context.Context, c session.Connection, r *Receipt) error {
 // callPi exchanges one line each way. sent reports whether any of the request
 // may have reached the extension.
 func callPi(ctx context.Context, c session.Connection, request any) (answer piAnswer, sent bool, err error) {
-	conn, err := (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", c.Route.Address)
+	conn, hangUp, err := dial(ctx, c.Route.Address)
 	if err != nil {
 		return answer, false, err
 	}
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(10 * time.Second))
-	if err := json.NewEncoder(conn).Encode(request); err != nil {
-		return answer, true, err
+	defer hangUp()
+	if sent, err := writeLine(conn, request); err != nil {
+		return answer, sent, err
 	}
 	return answer, true, json.NewDecoder(conn).Decode(&answer)
 }

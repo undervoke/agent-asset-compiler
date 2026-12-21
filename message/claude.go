@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"time"
@@ -22,22 +21,24 @@ var claudePriority = map[Timing]string{Interrupt: "now", NextAction: "next", Nex
 // sender carries the message ID. A message for a running turn stays unconfirmed
 // until the turn takes it.
 func submitClaude(ctx context.Context, c session.Connection, r *Receipt) error {
-	conn, err := (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", c.Route.Address)
+	conn, hangUp, err := dial(ctx, c.Route.Address)
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
-	encoder := json.NewEncoder(conn)
-	if err := encoder.Encode(map[string]string{"type": "auth", "token": c.Route.Secret}); err != nil {
+	defer hangUp()
+	if _, err := writeLine(conn, map[string]string{"type": "auth", "token": c.Route.Secret}); err != nil {
 		return err
 	}
 	seen := transcripts{}
 	seen.skip(c)
-	r.Submitted = true
-	if err := encoder.Encode(map[string]any{"type": "user", "uuid": r.MessageID, "session_id": c.ID, "from": r.MessageID,
-		"priority": claudePriority[r.Timing], "message": map[string]string{"role": "user", "content": r.text}}); err != nil {
+	r.Submitted, err = writeLine(conn, map[string]any{"type": "user", "uuid": r.MessageID, "session_id": c.ID, "from": r.MessageID,
+		"priority": claudePriority[r.Timing], "message": map[string]string{"role": "user", "content": r.text}})
+	if err != nil && r.Submitted {
 		r.set(Unconfirmed, err.Error())
 		return nil
+	}
+	if err != nil {
+		return err
 	}
 	r.set(Unconfirmed, "written to the inbox; the transcript does not record its delivery yet")
 	poll(ctx, 3*time.Second, func() bool { seen.search(c, r); return r.Outcome == Accepted })
