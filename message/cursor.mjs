@@ -14,7 +14,7 @@ const lines = new WeakMap();
 export async function inject(agent, run, message, options) {
   const { id = randomUUID(), kind = "user", text, delivery = "steer" } = message;
   if (kind !== "user") {
-    throw Object.assign(new Error(`cursor-sdk does not support "${kind}" messages; it supports [user]`), { kind, supported: ["user"] });
+    throw Object.assign(new Error(`cursor-sdk does not support "${kind}" messages; it supports [user]`), { code: "unsupported_kind", surface: "cursor-sdk", kind, supported: ["user"] });
   }
   const receipt = {
     message_id: id, kind, preference: delivery, timing: "next_action", submitted: false, submitted_at: new Date().toISOString(),
