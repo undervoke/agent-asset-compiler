@@ -56,6 +56,9 @@ export async function call<T>(method: string, params: object, { signal, asked }:
       hold(true);
       send({ id, method, params });
     });
+  } catch (error) {
+    if ((error as { code?: string }).code === "aborted") signal?.throwIfAborted();
+    throw error;
   } finally {
     signal?.removeEventListener("abort", cancel);
     calls.delete(id);

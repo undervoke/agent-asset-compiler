@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,7 +27,7 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if cancel := c.running[p.ID]; cancel != nil {
-			cancel()
+			cancel(errAborted)
 		}
 		return nil, nil
 	}),
@@ -75,16 +76,19 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 		SessionID    string `json:"session_id"`
 		Capabilities session.Capabilities
 	}) (any, error) {
-		worker, err := message.NewWorker(p.Surface, p.Version, p.SessionID, stdin{c})
+		// The worker outlives this call and its context.
+		writes, stop := context.WithCancel(context.WithoutCancel(c))
+		opened, err := message.NewWorker(p.Surface, p.Version, p.SessionID, stdin{call{c.server, writes, c.id}})
 		if err != nil {
+			stop()
 			return nil, err
 		}
 		if p.Capabilities != nil {
-			worker.Restrict(p.Capabilities)
+			opened.Restrict(p.Capabilities)
 		}
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		c.workers[c.id] = worker
+		c.workers[c.id] = &worker{opened, stop}
 		return c.id, nil
 	}),
 	"worker.inject": method(func(c call, p struct {
@@ -119,6 +123,11 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 		return nil, nil
 	}),
 	"worker.close": method(func(c call, p struct{ Worker int }) (any, error) {
+		worker, err := c.worker(p.Worker)
+		if err != nil {
+			return nil, nil
+		}
+		worker.release()
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		delete(c.workers, p.Worker)
@@ -158,7 +167,7 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	}) (any, error) {
 		var output strings.Builder
 		err := hook.Serve(p.Surface, strings.NewReader(p.Input), &output, func(event hook.Event) (reply hook.Reply, err error) {
-			err = c.ask(c.id, event, &reply)
+			err = c.ask(c, c.id, event, &reply)
 			return reply, err
 		})
 		return output.String(), err
@@ -273,7 +282,7 @@ func (t reached) connect(c call) (session.Connection, error) {
 	return connection, err
 }
 
-func (s *server) worker(id int) (*message.Worker, error) {
+func (s *server) worker(id int) (*worker, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if worker := s.workers[id]; worker != nil {
@@ -291,8 +300,10 @@ func (s stdin) Write(line []byte) (int, error) {
 		Failed string
 		Begun  bool // some of the line may have been written
 	}
-	err := s.ask(s.id, string(line), &answer)
+	err := s.ask(s, s.id, string(line), &answer)
 	switch {
+	case err != nil && s.Err() != nil:
+		return 1, err // the owner knows whether it began, and corrects this
 	case err != nil:
 		return 0, err
 	case answer.Failed == "":

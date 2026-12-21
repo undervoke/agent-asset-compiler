@@ -34,10 +34,15 @@ type failure struct {
 type server struct {
 	mu        sync.Mutex
 	out       *json.Encoder
-	running   map[int]context.CancelFunc
+	running   map[int]context.CancelCauseFunc
 	questions map[int]chan frame
 	asked     int
-	workers   map[int]*message.Worker // by the ID of the call that opened them
+	workers   map[int]*worker // by the ID of the call that opened them
+}
+
+type worker struct {
+	*message.Worker
+	release context.CancelFunc // ends a write that its owner has not answered for
 }
 
 // call is one running call.
@@ -51,7 +56,7 @@ type call struct {
 func Serve(in io.Reader, out io.Writer) error {
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	s := &server{out: json.NewEncoder(out), running: map[int]context.CancelFunc{}, questions: map[int]chan frame{}, workers: map[int]*message.Worker{}}
+	s := &server{out: json.NewEncoder(out), running: map[int]context.CancelCauseFunc{}, questions: map[int]chan frame{}, workers: map[int]*worker{}}
 	for decoder := json.NewDecoder(in); ; {
 		var f frame
 		if err := decoder.Decode(&f); errors.Is(err, io.EOF) {
@@ -63,11 +68,11 @@ func Serve(in io.Reader, out io.Writer) error {
 			s.settle(f)
 			continue
 		}
-		each, cancel := context.WithCancel(ctx)
+		each, cancel := context.WithCancelCause(ctx)
 		s.mu.Lock()
 		s.running[f.ID] = cancel
 		s.mu.Unlock()
-		run := func() { s.run(call{s, each, f.ID}, f); cancel() }
+		run := func() { s.run(call{s, each, f.ID}, f); cancel(nil) }
 		if ordered[f.Method] {
 			run()
 		} else {
@@ -109,8 +114,9 @@ func (s *server) settle(f frame) {
 	}
 }
 
-// ask puts a question to the caller of a call and waits for the answer.
-func (s *server) ask(to int, params, answer any) error {
+// ask puts a question to the caller of a call and waits for the answer until
+// ctx ends.
+func (s *server) ask(ctx context.Context, to int, params, answer any) error {
 	encoded, err := json.Marshal(params)
 	if err != nil {
 		return err
@@ -118,18 +124,30 @@ func (s *server) ask(to int, params, answer any) error {
 	waiting := make(chan frame, 1)
 	s.mu.Lock()
 	s.asked++
-	s.questions[s.asked] = waiting
-	err = s.out.Encode(frame{ID: s.asked, To: to, Params: encoded})
+	id := s.asked
+	s.questions[id] = waiting
+	err = s.out.Encode(frame{ID: id, To: to, Params: encoded})
 	s.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	f := <-waiting
+	var f frame
+	select {
+	case f = <-waiting:
+	case <-ctx.Done():
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.questions, id)
+		return context.Cause(ctx)
+	}
 	if f.Error != nil {
 		return errors.New(f.Error.Message)
 	}
 	return decode(f.Result, answer)
 }
+
+// errAborted ends a call whose caller no longer waits.
+var errAborted = errors.New("aborted")
 
 func describe(err error) *failure {
 	f := &failure{Message: err.Error()}
@@ -142,6 +160,8 @@ func describe(err error) *failure {
 		f.Details = map[string]any{"code": "unsupported", "surface": feature.Surface, "protocol": feature.Protocol, "feature": feature.Feature}
 	case errors.Is(err, message.ErrNotConnectable):
 		f.Details = map[string]any{"code": "not_connectable"}
+	case errors.Is(err, errAborted):
+		f.Details = map[string]any{"code": "aborted"}
 	}
 	return f
 }

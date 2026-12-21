@@ -99,16 +99,24 @@ export type { Worker };
 
 class Worker {
   #id: number;
-  #written = Promise.resolve();
-  #wrote = () => {};
+  #closed?: Error;
+  #turns = new Set<Turn>(); // of every inject that has not returned
+  #turn?: Turn; // whose line Go asks to write next
+  #last = Promise.resolve(); // when the latest turn is over
 
   constructor(id: number, stdin: WorkerOptions["stdin"]) {
     this.#id = id;
     writers.set(id, async (line: string) => {
-      this.#wrote();
+      const turn = this.#turn!;
+      if (turn.stopped) return { failed: "stopped before it was written" };
       if (!stdin.writable) return { failed: "the stdin of the worker is closed" };
-      const error = await new Promise<Error | null | undefined>((done) => stdin.write(line, done));
-      return error ? { failed: error.message, begun: true } : {};
+      turn.begun = true;
+      try {
+        const error = await new Promise<Error | null | undefined>((done) => stdin.write(line, done));
+        return error ? { failed: error.message, begun: true } : {};
+      } finally {
+        turn.end();
+      }
     });
   }
 
@@ -116,18 +124,37 @@ class Worker {
    * Writes one message and waits until the output settles its fate or the
    * signal aborts, which leaves the outcome unknown until `recheck`. An ACP
    * worker reports on a message sent during a turn only when that turn ends.
-   * Messages are written in the order of the calls.
+   * Messages are written in the order of the calls. One whose write has not
+   * begun when the signal aborts or the worker closes is never written, and
+   * rejects.
    */
   async inject(message: Message, { signal }: CallOptions = {}): Promise<Receipt> {
-    const earlier = this.#written;
-    let wrote = () => {};
-    this.#written = new Promise((resolve) => (wrote = resolve));
-    await earlier;
-    this.#wrote = wrote;
+    signal?.throwIfAborted();
+    if (this.#closed) throw this.#closed;
+    const turn = new Turn();
+    const abort = () => turn.stop(signal!.reason);
+    signal?.addEventListener("abort", abort);
+    this.#turns.add(turn);
     try {
-      return await submit("worker.inject", { worker: this.#id }, message, signal);
+      return await Promise.race([turn.refused, this.#submit(turn, message)]);
     } finally {
-      wrote();
+      signal?.removeEventListener("abort", abort);
+      this.#turns.delete(turn);
+    }
+  }
+
+  async #submit(turn: Turn, message: Message): Promise<Receipt> {
+    const earlier = this.#last;
+    this.#last = turn.over;
+    await earlier;
+    try {
+      if (turn.stopped) return await turn.refused;
+      this.#turn = turn;
+      const receipt = await submit("worker.inject", { worker: this.#id }, message, turn.canceled.signal);
+      if (!turn.begun) throw new Error(receipt.evidence); // Go ended before it asked for the write
+      return receipt;
+    } finally {
+      if (!turn.begun) turn.end();
     }
   }
 
@@ -141,9 +168,36 @@ class Worker {
     return call("worker.observe", { worker: this.#id, line });
   }
 
-  /** Forgets the worker. The caller still owns its process. */
+  /**
+   * Forgets the worker, whose process the caller still owns. It settles every
+   * `inject` that waits, so call it when the process ends: the outcome of a
+   * written message stays unknown.
+   */
   async close(): Promise<void> {
     writers.delete(this.#id);
+    this.#closed = new Error("the worker is closed");
+    for (const turn of this.#turns) turn.stop(this.#closed);
     await call("worker.close", { worker: this.#id });
+  }
+}
+
+// Turn is the place of one message in the order of writes. Only this process
+// knows whether the write has begun, so it decides what stopping means: before
+// that the message is never written, and Go is not told, because its question
+// could then arrive in the turn of a later message. After that Go returns the
+// receipt it has.
+class Turn {
+  begun = false;
+  stopped = false;
+  canceled = new AbortController();
+  end!: () => void;
+  over = new Promise<void>((resolve) => (this.end = resolve));
+  #refuse!: (reason: unknown) => void;
+  refused = new Promise<never>((_, reject) => (this.#refuse = reject));
+
+  stop(reason: unknown) {
+    if (this.begun) return this.canceled.abort(reason);
+    this.stopped = true;
+    this.#refuse(reason);
   }
 }
