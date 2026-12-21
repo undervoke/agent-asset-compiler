@@ -265,6 +265,12 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	"model.fromCursor": method(func(_ call, p struct{ Listed json.RawMessage }) (any, error) {
 		return listed(model.FromCursor(p.Listed))
 	}),
+	"model.compactAt": method(func(_ call, p struct {
+		Surface session.Surface
+		Target  model.Target
+	}) (any, error) {
+		return model.CompactAt(p.Surface, p.Target)
+	}),
 }
 
 func method[P any](run func(call, P) (any, error)) func(call, json.RawMessage) (any, error) {

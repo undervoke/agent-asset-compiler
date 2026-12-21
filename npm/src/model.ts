@@ -1,7 +1,7 @@
-/** Asks the harnesses which models they offer. */
+/** Asks the harnesses which models they offer, and converts where they should start to compact. */
 import { call, type CallOptions } from "./rpc.js";
 import type { Environment, Surface } from "./session.js";
-import type { Condition } from "./tool.js";
+import type { Condition, Setting } from "./tool.js";
 
 /** A model a harness offers. What the harness does not tell is left out, which never stands for "none", "off" or a default. */
 export interface Model {
@@ -61,4 +61,64 @@ export function list(surface: Exclude<Surface, "cursor-sdk">, { dir = process.cw
  */
 export function fromCursor(listed: readonly object[]): Promise<Model[]> {
   return call("model.fromCursor", { listed });
+}
+
+/** What a target applies to. */
+export interface Scope {
+  /** One start of the harness, instead of a setting that stays. */
+  launch: boolean;
+  /** The `id` of one model, or "" for every model. */
+  model: string;
+}
+
+/** Where a harness should start to compact by itself. */
+export interface Target {
+  /**
+   * How full the context should be then. It is no limit: a tool result or a
+   * prompt can take the context far beyond it before the harness checks. What
+   * the harness keeps beside the summary counts again, so a low target is
+   * either missed or met anew with every request.
+   */
+  tokens: number;
+  scope?: Partial<Scope>;
+  /** The `context_window` of the model, if the caller knows it. */
+  window?: number;
+}
+
+/**
+ * When a harness compares the context with the target: before each request to
+ * the model, also between the tool calls of a turn, or when a turn ended.
+ */
+export type Checkpoint = "before_request" | "after_turn";
+
+/** How a surface can meet a target. */
+export interface Compaction {
+  settings?: Setting[];
+  /** Options to launch with. */
+  args?: string[];
+  /** Variables to launch with. */
+  env?: Record<string, string>;
+  /**
+   * What the values above apply to: that of the target, or one launch where a
+   * surface has no setting that stays.
+   */
+  scope: Scope;
+  /**
+   * The number of tokens where compaction starts with them, by what the last
+   * answer reports, cached tokens and output included, and the estimate of the
+   * harness for what came after it. It differs from the target where the
+   * harness limits it, and is 0 where nothing can meet the target. Without
+   * `window` it holds for a window that is large enough.
+   */
+  starts: number;
+  checks?: Checkpoint[];
+  /** Conditions the caller has to meet. */
+  needs?: string[];
+  /** What stays without guarantee. */
+  limits?: string[];
+}
+
+/** Converts a target. It writes and starts nothing. */
+export function compactAt(surface: Surface, target: Target): Promise<Compaction> {
+  return call("model.compactAt", { surface, target });
 }

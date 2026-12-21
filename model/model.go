@@ -1,4 +1,5 @@
-// Package model asks the harnesses which models they offer.
+// Package model asks the harnesses which models they offer, and converts where
+// they should start to compact a conversation.
 package model
 
 import (
@@ -28,7 +29,7 @@ type Model struct {
 	// a setting narrows it. Claude Code and Pi also have a number for a model
 	// they do not know. See Query.Windows for Claude Code. OpenCode counts from
 	// the input limit of a model that has one, so that is the window there, also
-	// when a setting gave it.
+	// when a setting gave it, as those of CompactAt do.
 	ContextWindow int `json:"context_window,omitempty"`
 	// Efforts are the values the harness takes for this model, by its own names.
 	// Empty means that the model takes none, and nil that the harness does not

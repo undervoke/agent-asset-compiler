@@ -386,3 +386,30 @@ model_catalog	window	cursor-sdk	native	""	""	that of the default variant
 model_catalog	window	antigravity-acp	unsupported	""	""	Antigravity does not tell
 model_catalog	window	claude-stream-json	native	""	2.1.353	for the models that the query names; about ten count_tokens requests each, on the account of the user
 model_catalog	window	pi-rpc	native	""	1.10.0	128000 for a model whose entry has none
+auto_compaction	launch	opencode	unsupported	""	""	OPENCODE_CONFIG_CONTENT reaches only a server that the launch starts itself; APK does not set it
+auto_compaction	launch	antigravity-cli	native	1.5.15	1.6.1	a shared server that runs already may not take the variable
+auto_compaction	launch	claude-code	native	2.1.221	2.1.353	""
+auto_compaction	launch	codex-desktop	unsupported	""	""	Codex Desktop has no launch options for a thread
+auto_compaction	launch	pi	unsupported	""	""	no option; settings of its own need an --agent-dir of its own
+auto_compaction	launch	cursor-sdk	unsupported	""	""	compacts by itself; no option for where
+auto_compaction	launch	antigravity-acp	native	1.5.32	1.6.1	""
+auto_compaction	launch	claude-stream-json	native	2.1.221	2.1.353	""
+auto_compaction	launch	pi-rpc	unsupported	""	""	no option; settings of its own need an --agent-dir of its own
+auto_compaction	model	opencode	native	""	2.5.1	sets the input limit of the model; OpenCode then shows the use of the context against it
+auto_compaction	model	antigravity-cli	unsupported	""	""	only a variable for one launch
+auto_compaction	model	claude-code	native	2.1.288	2.1.353	""
+auto_compaction	model	codex-desktop	unsupported	""	""	its setting counts for every model
+auto_compaction	model	pi	native	""	1.10.0	""
+auto_compaction	model	cursor-sdk	unsupported	""	""	compacts by itself; no option for where
+auto_compaction	model	antigravity-acp	unsupported	""	""	only a variable for one launch
+auto_compaction	model	claude-stream-json	native	2.1.288	2.1.353	""
+auto_compaction	model	pi-rpc	native	""	1.10.0	""
+auto_compaction	every_model	opencode	native	""	2.5.1	one distance from the end of each window
+auto_compaction	every_model	antigravity-cli	unsupported	""	""	only a variable for one launch
+auto_compaction	every_model	claude-code	native	""	2.1.353	""
+auto_compaction	every_model	codex-desktop	native	""	0.179.0-alpha.5.1	checked on the App Server of the bundled CLI; when Codex Desktop reads the setting is unknown
+auto_compaction	every_model	pi	native	""	1.10.0	one distance from the end of each window
+auto_compaction	every_model	cursor-sdk	unsupported	""	""	compacts by itself; no option for where
+auto_compaction	every_model	antigravity-acp	unsupported	""	""	only a variable for one launch
+auto_compaction	every_model	claude-stream-json	native	""	2.1.353	""
+auto_compaction	every_model	pi-rpc	native	""	1.10.0	one distance from the end of each window
