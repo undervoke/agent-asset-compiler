@@ -3,9 +3,10 @@ package skill
 import (
 	"cmp"
 	_ "embed"
-	"encoding/csv"
 	"fmt"
 	"strings"
+
+	"github.com/undervoke/agent-protocol-kit/internal/host"
 )
 
 //go:embed contracts.tsv
@@ -39,33 +40,22 @@ var harnesses = join()
 // listed and its harness maps it.
 func join() map[string]*harness {
 	contracts := map[string]bool{}
-	for _, r := range rows(contractsTable) {
+	for _, r := range host.Rows(contractsTable) {
 		contracts[r[0]] = true
 	}
 	index := map[string]*harness{}
-	for _, r := range rows(capabilitiesTable) {
+	for _, r := range host.Rows(capabilitiesTable) {
 		if index[r[1]] == nil {
 			index[r[1]] = &harness{target: r[1], supports: map[string]bool{}}
 		}
 		index[r[1]].supports[r[0]] = contracts[r[0]] && mapped[r[2]]
 	}
-	for _, r := range rows(bindingsTable) {
+	for _, r := range host.Rows(bindingsTable) {
 		if h := index[r[1]]; h != nil && h.supports[r[0]] {
 			h.bindings = append(h.bindings, binding{r[0], r[2], r[3], r[4], r[5]})
 		}
 	}
 	return index
-}
-
-// rows reads a rectangular tab-separated table below its header.
-func rows(table string) [][]string {
-	reader := csv.NewReader(strings.NewReader(table))
-	reader.Comma = '\t'
-	records, err := reader.ReadAll()
-	if err != nil {
-		panic(err)
-	}
-	return records[1:]
 }
 
 // value returns the target's binding of kind for contract.

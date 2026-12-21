@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"path/filepath"
 	"strings"
+
+	"github.com/undervoke/agent-protocol-kit/internal/host"
 )
 
 const (
@@ -12,16 +14,8 @@ const (
 	Project = "project"
 )
 
-// Roots are locations the caller read from its install machine. An empty
-// override falls back to its default under Home, as the host does when the
-// variable is unset.
-type Roots struct {
-	Home             string `json:"home"`
-	Project          string `json:"project"`
-	XDGConfigHome    string `json:"xdg_config_home"`
-	CodexHome        string `json:"codex_home"`
-	PiCodingAgentDir string `json:"pi_coding_agent_dir"`
-}
+// Roots are locations the caller read from its install machine.
+type Roots = host.Roots
 
 // scopes maps each scope to its placement contract.
 var scopes = map[string]string{User: "user_skills", Project: "project_skills"}
@@ -44,13 +38,12 @@ func Resolve(target, scope, id string, roots Roots) (string, error) {
 	if !h.supports[contract] {
 		return "", fmt.Errorf("the %s %s skill directory is not mapped", target, scope)
 	}
-	values := map[string]string{"home": roots.Home, "project": roots.Project,
-		"xdg_config_home": roots.XDGConfigHome, "codex_home": roots.CodexHome, "pi_coding_agent_dir": roots.PiCodingAgentDir}
 	for _, b := range h.bindings {
-		// An unset $HOME passed as "" would otherwise yield a path relative to
-		// the caller's working directory. Delete when roots stop being joined.
-		if b.contract == contract && b.kind == "path" && values[b.key] != "" {
-			return filepath.Join(values[b.key], filepath.FromSlash(b.value), id), nil
+		if b.contract != contract || b.kind != "path" {
+			continue
+		}
+		if dir := roots.Join(b.key, b.value); dir != "" {
+			return filepath.Join(dir, id), nil
 		}
 	}
 	return "", fmt.Errorf("%s %s skills need the home or project root they live under", target, scope)
