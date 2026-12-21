@@ -50,6 +50,7 @@ invocation_policy	cursor	explicit-only	frontmatter	disable-model-invocation	true
 invocation_policy	cursor	model-eligible	frontmatter	disable-model-invocation	false
 user_invocable	claude-code		frontmatter	user-invocable	""
 disallowed_tools	claude-code		frontmatter	disallowed-tools	""
+user_skills	claude-code		path	claude_config_dir	skills
 user_skills	claude-code		path	home	.claude/skills
 user_skills	opencode		path	xdg_config_home	opencode/skills
 user_skills	opencode		path	home	.config/opencode/skills
@@ -64,3 +65,4 @@ project_skills	opencode		path	project	.opencode/skills
 project_skills	codex		path	project	.codex/skills
 project_skills	pi		path	project	.pi/skills
 project_skills	antigravity		path	project	.agents/skills
+project_skills	cursor		path	project	.cursor/skills

@@ -21,6 +21,7 @@ func main() {
 	flag.StringVar(&roots.Project, "project", "", "project root")
 	flag.StringVar(&roots.XDGConfigHome, "xdg-config-home", "", "XDG_CONFIG_HOME value")
 	flag.StringVar(&roots.CodexHome, "codex-home", "", "CODEX_HOME value")
+	flag.StringVar(&roots.ClaudeConfigDir, "claude-config-dir", "", "CLAUDE_CONFIG_DIR value")
 	flag.StringVar(&roots.PiCodingAgentDir, "pi-coding-agent-dir", "", "PI_CODING_AGENT_DIR value")
 	flag.Parse()
 	if *target == "" || flag.NArg() != 0 {
