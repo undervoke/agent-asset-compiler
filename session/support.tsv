@@ -368,3 +368,21 @@ tool_permission	rest	cursor-sdk	adapter	""	""	deny only; every MCP server has to
 tool_permission	rest	antigravity-acp	adapter	""	1.6.1	""
 tool_permission	rest	claude-stream-json	adapter	""	2.1.353	""
 tool_permission	rest	pi-rpc	adapter	""	1.10.0	""
+model_catalog	list	opencode	native	""	2.5.1	"can lack the models of a catalog that OpenCode has not downloaded yet, as ""opencode models"" can; notes in the database of the user that the directory was opened"
+model_catalog	list	antigravity-cli	native	""	1.6.1	"reads ""agy models""; the efforts of a model without one in its name are unknown"
+model_catalog	list	claude-code	native	""	2.1.353	the models of the picker; any other one has to be named with --model in the query
+model_catalog	list	codex-desktop	native	""	0.179.0-alpha.5.1	asks an App Server of the bundled CLI, not Codex Desktop; a signed-in one renews models_cache.json
+model_catalog	list	pi	native	""	1.10.0	models with a sign-in or key only; runs the extensions of the user
+model_catalog	list	cursor-sdk	native	""	""	FromCursor reads what the caller got from Cursor.models.list(); never tried with a Cursor account
+model_catalog	list	antigravity-acp	native	""	1.6.1	"reads ""agy models""; the efforts of a model without one in its name are unknown"
+model_catalog	list	claude-stream-json	native	""	2.1.353	the models of the picker; any other one has to be named with --model in the query
+model_catalog	list	pi-rpc	native	""	1.10.0	models with a sign-in or key only; runs the extensions of the user
+model_catalog	window	opencode	native	""	2.5.1	""
+model_catalog	window	antigravity-cli	unsupported	""	""	Antigravity does not tell
+model_catalog	window	claude-code	native	""	2.1.353	for the models that the query names; about ten count_tokens requests each, on the account of the user
+model_catalog	window	codex-desktop	native	""	0.179.0-alpha.5.1	"reads ""codex debug models"""
+model_catalog	window	pi	native	""	1.10.0	128000 for a model whose entry has none
+model_catalog	window	cursor-sdk	native	""	""	that of the default variant
+model_catalog	window	antigravity-acp	unsupported	""	""	Antigravity does not tell
+model_catalog	window	claude-stream-json	native	""	2.1.353	for the models that the query names; about ten count_tokens requests each, on the account of the user
+model_catalog	window	pi-rpc	native	""	1.10.0	128000 for a model whose entry has none

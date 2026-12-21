@@ -50,7 +50,8 @@ type Reached struct {
 // tool, such as ENABLE_TOOL_SEARCH and --tools for Claude Code, the model for
 // Codex Desktop, or another server for Pi. execute is the permission of that
 // tool in OpenCode, and tool_mode is that of the model in Codex Desktop, or
-// direct where the model has none and the feature code_mode is off.
+// direct where the model has none and the feature code_mode is off. model.List
+// reports both names for a model of Codex Desktop.
 func (r Result) Through(condition Condition) Reached {
 	fits, needs := settle(r.Reached, condition, func(r Reached) map[string][]string { return r.When },
 		func(a, b Reached) bool { return slices.Equal(a.Paths, b.Paths) })

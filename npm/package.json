@@ -1,7 +1,7 @@
 {
   "name": "@undervoke/agent-protocol-kit",
   "private": true,
-  "description": "Reaches every coding agent through the same contracts: sessions, messages, skills, hooks and tools",
+  "description": "Reaches every coding agent through the same contracts: sessions, messages, skills, hooks, tools and models",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/undervoke/agent-protocol-kit.git" },
   "type": "module",
@@ -11,7 +11,8 @@
     "./message/cursor": "./message/cursor.mjs",
     "./skill": "./skill.js",
     "./hook": "./hook.js",
-    "./tool": "./tool.js"
+    "./tool": "./tool.js",
+    "./model": "./model.js"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

@@ -11,6 +11,7 @@ import (
 	"github.com/undervoke/agent-protocol-kit/hook"
 	"github.com/undervoke/agent-protocol-kit/internal/host"
 	"github.com/undervoke/agent-protocol-kit/message"
+	"github.com/undervoke/agent-protocol-kit/model"
 	"github.com/undervoke/agent-protocol-kit/session"
 	"github.com/undervoke/agent-protocol-kit/skill"
 	"github.com/undervoke/agent-protocol-kit/tool"
@@ -251,6 +252,19 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	}) (any, error) {
 		return tool.Resolve(p.Surface, p.Scope, p.File, p.Name, p.Roots)
 	}),
+
+	"model.list": method(func(c call, p struct {
+		Surface session.Surface
+		Dir     string
+		Env     environment
+		Args    []string
+		Windows []string
+	}) (any, error) {
+		return listed(model.List(c, p.Surface, model.Query{Dir: p.Dir, Env: p.Env.list(), Args: p.Args, Windows: p.Windows}))
+	}),
+	"model.fromCursor": method(func(_ call, p struct{ Listed json.RawMessage }) (any, error) {
+		return listed(model.FromCursor(p.Listed))
+	}),
 }
 
 func method[P any](run func(call, P) (any, error)) func(call, json.RawMessage) (any, error) {
@@ -278,6 +292,19 @@ type environment map[string]string
 
 func (e environment) host() session.Host {
 	return session.Host{Getenv: func(name string) string { return e[name] }}
+}
+
+// list is nil only for a caller that sent none. An empty one stands for a launch
+// without any variable, not for that of this process.
+func (e environment) list() []string {
+	if e == nil {
+		return nil
+	}
+	list := []string{}
+	for name, value := range e {
+		list = append(list, name+"="+value)
+	}
+	return list
 }
 
 // target also decodes a rule or a result, which name one too, so a caller can
@@ -338,10 +365,12 @@ func (s stdin) Write(line []byte) (int, error) {
 	return 0, errors.New(answer.Failed)
 }
 
-// list and plan return empty lists as such, which would become null.
+// list, plan and listed return empty lists as such, which would become null.
 func list[T any](items []T) []T { return append([]T{}, items...) }
 
 func plan(p tool.Plan, err error) (any, error) {
 	p.Results = list(p.Results)
 	return p, err
 }
+
+func listed(models []model.Model, err error) (any, error) { return list(models), err }
