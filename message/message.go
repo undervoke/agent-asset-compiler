@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -168,14 +169,15 @@ func Recheck(ctx context.Context, c session.Connection, r Receipt) (Receipt, err
 
 // prepare settles kind and timing before anything is sent.
 func prepare(surface session.Surface, supports session.Capabilities, m Message) (Receipt, error) {
-	if !supports.Supports("inject", string(m.Kind)) {
-		e := &UnsupportedKindError{Surface: surface, Kind: m.Kind}
-		for _, kind := range []Kind{User, Synthetic} {
-			if supports.Supports("inject", string(kind)) {
-				e.Supported = append(e.Supported, kind)
-			}
-		}
-		return Receipt{}, e
+	supported := slices.DeleteFunc([]Kind{User, Synthetic}, func(k Kind) bool { return !supports.Supports("inject", string(k)) })
+	if !slices.Contains(supported, m.Kind) {
+		return Receipt{}, &UnsupportedKindError{surface, m.Kind, supported}
+	}
+	// A timing such as "interrupt" would otherwise be sent with the harness's
+	// default. Delete when Preference is no longer a string.
+	timings, ok := order[m.Delivery]
+	if !ok {
+		return Receipt{}, fmt.Errorf("unknown delivery preference %q", m.Delivery)
 	}
 	r := Receipt{MessageID: m.ID, Kind: m.Kind, Preference: m.Delivery, Timing: TimingUnknown, text: m.Text,
 		SubmittedAt: time.Now(), Outcome: Unconfirmed, Wake: Wake{Outcome: WakeNotAttempted}}
@@ -185,7 +187,7 @@ func prepare(surface session.Surface, supports session.Capabilities, m Message) 
 	if r.MessageID == "" {
 		r.MessageID = newUUID()
 	}
-	for _, timing := range order[m.Delivery] {
+	for _, timing := range timings {
 		if supports.Supports("inject", string(timing)) {
 			r.Timing = timing
 			break

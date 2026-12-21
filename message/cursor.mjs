@@ -12,10 +12,12 @@ const lines = new WeakMap();
 // message.Receipt; accepted means that the SDK took the message, not that its
 // run succeeds. next is the run that the message starts, if it does.
 export async function inject(agent, run, message, options) {
-  const { id = randomUUID(), kind = "user", text, delivery = "steer" } = message;
+  const { id = randomUUID(), kind = "user", text } = message;
+  const delivery = message.delivery || "steer";
   if (kind !== "user") {
     throw Object.assign(new Error(`cursor-sdk does not support "${kind}" messages; it supports [user]`), { code: "unsupported_kind", surface: "cursor-sdk", kind, supported: ["user"] });
   }
+  if (delivery !== "steer" && delivery !== "queue") throw new Error(`unknown delivery preference "${delivery}"`);
   const receipt = {
     message_id: id, kind, preference: delivery, timing: "next_action", submitted: false, submitted_at: new Date().toISOString(),
     outcome: "unknown", evidence: "", wake: { outcome: "not_attempted" },
