@@ -75,6 +75,9 @@ type Identity struct {
 // Host reads the machine a harness runs on. The zero value reads this process.
 type Host struct {
 	Getenv func(string) string
+	// GeminiDir is the --gemini_dir that agy was started with, which no variable
+	// tells. Empty means ~/.gemini.
+	GeminiDir string
 }
 
 func (h Host) env(name string) string {

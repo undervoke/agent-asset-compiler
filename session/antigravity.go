@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"os/exec"
@@ -13,7 +14,7 @@ import (
 // process that holds it, and that process to the AgentAPI address in its
 // daemon file.
 func connectAntigravity(ctx context.Context, h Host, c *Connection) {
-	root := filepath.Join(h.env("HOME"), ".gemini", "antigravity-cli")
+	root := filepath.Join(cmp.Or(h.GeminiDir, filepath.Join(h.env("HOME"), ".gemini")), "antigravity-cli")
 	lock := filepath.Join(root, "presence", c.ID+".lock")
 	if _, err := os.Stat(lock); err != nil {
 		c.set(Unknown, "no agy process on this machine opened the conversation")
