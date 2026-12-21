@@ -14,19 +14,37 @@ export default {
       ({ tool: { name: call.tool, id: call.id, input: call.input }, cwd: resolve(directory, String(call.input?.workdir ?? "")) });
 
     if (bound("before_tool")) {
-      // Permission is evaluated later, during the call, and names it only by ID.
-      const effects = new Map<string, "allow" | "ask">();
+      // Permission is evaluated later, during the call. A request names a call
+      // inside "execute" only by its tool and message, so calls of one tool in
+      // the same message are told apart by neither: a question about one is
+      // asked for all, and an approval counts only if all have it.
+      type Pending = { tool: string; messageID: string; sessionID: string; codemode?: boolean; decision?: string };
+      const pending = new Map<string, Pending>();
       await ctx.tool.hook("execute.before", async (call: any) => {
         if (!bound("before_tool", call.tool)) return;
-        const reply = await answer("before_tool", call.sessionID, called(call));
-        if (reply.decision === "deny") throw new Error(reply.reason || `denied by ${binding.name}`);
-        if (reply.decision) effects.set(call.id, reply.decision === "ask" ? "ask" : "allow");
+        const { decision, reason } = await answer("before_tool", call.sessionID, called(call));
+        if (decision === "deny") throw new Error(reason || `denied by ${binding.name}`);
+        const { tool, messageID, sessionID, codemode } = call;
+        pending.set(call.id, { tool, messageID, sessionID, codemode, decision });
       });
       await ctx.permission.hook("evaluate", (request: any) => {
-        const effect = request.source?.type === "tool" && effects.get(request.source.id);
-        if (effect) request.effect = effect;
+        if (request.source?.type !== "tool") return;
+        const { id, messageID } = request.source;
+        // The id of a request from inside is that of "execute", which is not in
+        // pending when the binding leaves it out.
+        const own = pending.get(id);
+        const inside = request.action !== "execute" && (!own || own.tool === "execute");
+        const calls = inside
+          ? [...pending.values()].filter((call) => call.codemode && call.messageID === messageID && call.tool === request.action)
+          : own ? [own] : [];
+        if (calls.some((call) => call.decision === "ask")) request.effect = "ask";
+        else if (calls.length > 0 && calls.every((call) => call.decision === "approve")) request.effect = "allow";
       });
-      await ctx.tool.hook("execute.after", (call: any) => { effects.delete(call.id); });
+      await ctx.tool.hook("execute.after", (call: any) => { pending.delete(call.id); });
+      // An interrupted call may never reach "execute.after".
+      await ctx.session.hook("experimental.idle", (idle: any) => {
+        for (const [id, call] of pending) if (call.sessionID === idle.sessionID) pending.delete(id);
+      });
     }
 
     if (bound("after_tool")) await ctx.tool.hook("execute.after", async (call: any) => {
