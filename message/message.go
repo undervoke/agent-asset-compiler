@@ -160,7 +160,8 @@ func Inject(ctx context.Context, c session.Connection, m Message) (Receipt, erro
 	return r.woken(c.Capabilities), nil
 }
 
-// Recheck looks again for evidence of an unconfirmed message. It never sends.
+// Recheck looks again for evidence of an unconfirmed message. It never sends,
+// but wakes a session that turns out to hold the message in its queue.
 func Recheck(ctx context.Context, c session.Connection, r Receipt) (Receipt, error) {
 	// Without an ID, every record that lacks one would match.
 	if r.Outcome != Unconfirmed || r.MessageID == "" {

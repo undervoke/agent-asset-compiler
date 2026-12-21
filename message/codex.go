@@ -34,12 +34,18 @@ func submitCodex(ctx context.Context, c session.Connection, r *Receipt) error {
 		r.set(Unconfirmed, err.Error())
 		return nil
 	}
-	r.NativeID = added.QueuedSubmission.ID
+	r.queued(ctx, c, added.QueuedSubmission.ID)
+	return nil
+}
+
+// queued settles a message that the queue holds, which only a wake gets out of
+// it.
+func (r *Receipt) queued(ctx context.Context, c session.Connection, id string) {
+	r.NativeID = id
+	r.set(Accepted, "the thread queue holds "+id)
 	if c.Capabilities.Supports("wake", "start") {
 		r.Wake = wakeCodex(ctx, c.ID)
 	}
-	r.set(Accepted, "the thread queue holds "+r.NativeID)
-	return nil
 }
 
 // wakeCodex asks Desktop to resume the thread.
@@ -58,8 +64,13 @@ func recheckCodex(ctx context.Context, c session.Connection, r *Receipt) error {
 		return err
 	}
 	defer client.Close()
-	if queued, err := findQueued(client, c.ID, r); queued || err != nil {
+	queued, err := findQueued(client, c.ID, r.MessageID)
+	if err != nil {
 		return err
+	}
+	if queued != "" {
+		r.queued(ctx, c, queued)
+		return nil
 	}
 	var turns struct {
 		Data []struct {
@@ -83,7 +94,8 @@ func recheckCodex(ctx context.Context, c session.Connection, r *Receipt) error {
 	return nil
 }
 
-func findQueued(client *codex.Client, thread string, r *Receipt) (bool, error) {
+// findQueued returns the ID the queue gave the message, or "".
+func findQueued(client *codex.Client, thread, message string) (string, error) {
 	var queue struct {
 		Data []struct {
 			ID                  string
@@ -91,14 +103,12 @@ func findQueued(client *codex.Client, thread string, r *Receipt) (bool, error) {
 		}
 	}
 	if err := client.Call("thread/queue/list", map[string]any{"threadId": thread}, &queue); err != nil {
-		return false, err
+		return "", err
 	}
 	for _, item := range queue.Data {
-		if item.ClientUserMessageID == r.MessageID {
-			r.NativeID = item.ID
-			r.set(Accepted, "the thread queue holds "+item.ID)
-			return true, nil
+		if item.ClientUserMessageID == message {
+			return item.ID, nil
 		}
 	}
-	return false, nil
+	return "", nil
 }
