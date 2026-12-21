@@ -144,12 +144,12 @@ layout	project	antigravity-acp	native	""	1.6.1	""
 layout	project	claude-stream-json	native	""	2.1.353	""
 layout	project	pi-rpc	native	""	1.10.0	""
 hook_binding	register	opencode	adapter	""	2.5.1	""
-hook_binding	register	antigravity-cli	native	""	1.6.1	""
+hook_binding	register	antigravity-cli	native	""	1.6.1	runs the command in the directory of hooks.json, not of the session
 hook_binding	register	claude-code	native	""	2.1.353	""
 hook_binding	register	codex-desktop	native	""	0.179.0-alpha.5.1	""
 hook_binding	register	pi	adapter	""	1.10.0	""
-hook_binding	register	cursor-sdk	native	""	""	""
-hook_binding	register	antigravity-acp	native	""	1.6.1	""
+hook_binding	register	cursor-sdk	native	""	""	runs the command of a user hook in ~/.cursor, not in the directory of the session
+hook_binding	register	antigravity-acp	native	""	1.6.1	runs the command in the directory of hooks.json, not of the session
 hook_binding	register	claude-stream-json	native	""	2.1.353	""
 hook_binding	register	pi-rpc	adapter	""	1.10.0	""
 hook_binding	fail_closed	opencode	adapter	""	2.5.1	""

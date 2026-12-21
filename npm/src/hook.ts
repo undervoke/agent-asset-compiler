@@ -11,7 +11,10 @@ export type Name = "before_tool" | "after_tool" | "session_start" | "stop";
 export interface Binding {
   /** Identifies the owner among other hooks. */
   name: string;
-  /** The argv of a program that calls `serve`. */
+  /**
+   * The argv of a program that calls `serve`. It starts in the directory of the
+   * session, except on Antigravity and for a user hook of Cursor.
+   */
   command: string[];
   events: Name[];
   /** Native tool names; none means every tool. */
@@ -33,6 +36,7 @@ export interface Registration {
 
 export interface Event extends Identity {
   event: Name;
+  /** Where the session works, or where a shell call starts. */
   cwd?: string;
   /** Set for `before_tool` and `after_tool`. */
   tool?: Call & { id?: string };

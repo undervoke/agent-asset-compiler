@@ -5,6 +5,7 @@ package compat
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -33,6 +34,12 @@ func TestMain(m *testing.M) {
 // only once.
 func answer(dir string, surface session.Surface) error {
 	return hook.Serve(surface, os.Stdin, os.Stdout, func(event hook.Event) (hook.Reply, error) {
+		// Elsewhere "go tool" finds no module and the hook silently does nothing,
+		// which happens when run.ts loses its cwd. Delete this with run.ts.
+		runsElsewhere := surface.Harness() == "antigravity" || surface.Harness() == "cursor"
+		if at, _ := os.Getwd(); at != event.CWD && !runsElsewhere {
+			return hook.Reply{}, fmt.Errorf("runs in %s and not in %s", at, event.CWD)
+		}
 		log, err := os.OpenFile(filepath.Join(dir, "events.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err != nil {
 			return hook.Reply{}, err
@@ -182,6 +189,7 @@ func TestClaudeStreamHook(t *testing.T) {
 	l := launch{session.ClaudeStreamJSON, claudeRig, startClaudeStream, claudeTool}
 	t.Run("additions", l.additions)
 	t.Run("deny", l.deny)
+	t.Run("fail open", l.failOpen)
 	t.Run("fail closed", l.failClosed)
 	t.Run("resume", func(t *testing.T) {
 		l.resume(t, func(r *rig, registration hook.Registration, id string) {
@@ -205,6 +213,7 @@ func TestClaudeInteractiveHook(t *testing.T) {
 	}, claudeTool}
 	t.Run("additions", l.additions)
 	t.Run("deny", l.deny)
+	t.Run("fail open", l.failOpen)
 	t.Run("project", l.project)
 	t.Run("fail closed", l.failClosed)
 	t.Run("resume", func(t *testing.T) {
@@ -258,6 +267,7 @@ func TestPiRPCHook(t *testing.T) {
 	}, piTool}
 	t.Run("additions", l.additions)
 	t.Run("deny", l.deny)
+	t.Run("fail open", l.failOpen)
 	t.Run("fail closed", l.failClosed)
 	t.Run("resume", func(t *testing.T) {
 		l.resume(t, func(r *rig, registration hook.Registration, id string) {
@@ -274,6 +284,7 @@ func TestPiInteractiveHook(t *testing.T) {
 	}, piTool}
 	t.Run("additions", l.additions)
 	t.Run("deny", l.deny)
+	t.Run("fail open", l.failOpen)
 	t.Run("project", l.project)
 	t.Run("fail closed", l.failClosed)
 	t.Run("resume", func(t *testing.T) {
@@ -289,6 +300,7 @@ func TestAntigravityACPHook(t *testing.T) {
 	}, agyTool}
 	t.Run("additions", l.additions)
 	t.Run("deny", l.deny)
+	t.Run("fail open", l.failOpen)
 	t.Run("project", l.project)
 	t.Run("ask", func(t *testing.T) { l.ask(t, true) })
 	t.Run("approve", func(t *testing.T) {
@@ -311,6 +323,7 @@ func TestAntigravityInteractiveHook(t *testing.T) {
 	}, agyTool}
 	t.Run("additions", l.additions)
 	t.Run("deny", l.deny)
+	t.Run("fail open", l.failOpen)
 	t.Run("project", l.project)
 	l.rig = agyRigAsking
 	t.Run("approve", l.approve)
@@ -326,6 +339,7 @@ func TestOpenCodeHook(t *testing.T) {
 	}, openCodeTool}
 	t.Run("additions", l.additions)
 	t.Run("deny", l.deny)
+	t.Run("fail open", l.failOpen)
 	t.Run("project", l.project)
 	t.Run("fail closed", l.failClosed)
 	t.Run("resume", func(t *testing.T) {
@@ -349,6 +363,7 @@ func TestCodexHook(t *testing.T) {
 	}, codexTool}
 	t.Run("additions", l.additions)
 	t.Run("deny", l.deny)
+	t.Run("fail open", l.failOpen)
 	t.Run("project", l.project)
 	t.Run("resume", func(t *testing.T) {
 		l.resume(t, func(r *rig, _ hook.Registration, id string) { r.codexExec("AGAIN-1", "resume", id) })
@@ -363,17 +378,22 @@ func TestCodexHook(t *testing.T) {
 	t.Run("approve", l.approve)
 }
 
-// failClosed checks that a hook command that fails blocks the call only when
-// the binding asks for it.
-func (l launch) failClosed(t *testing.T) {
-	for _, closed := range []bool{true, false} {
-		r := l.rig(t)
-		r.m.script = []reply{l.tool("touch " + r.home + "/ran"), {Text: "one"}}
-		l.start(r, r.register(l.surface, hook.Binding{Command: []string{"/usr/bin/false"}, Events: []hook.Name{hook.BeforeTool}, FailClosed: closed}))
-		r.m.call(1)
-		if ran := r.exists("ran"); ran == closed {
-			t.Errorf("fail closed %v: ran %v", closed, ran)
-		}
+// failClosed checks that a command that fails blocks the call when the binding
+// asks for it.
+func (l launch) failClosed(t *testing.T) { l.fail(t, true, "exit 1") }
+
+// failOpen checks that a command that fails lets the call run. Claude Code and
+// Codex refuse it on exit code 2, which a Go program that panics ends with, if
+// native loses its "|| exit 1". Delete this with that suffix.
+func (l launch) failOpen(t *testing.T) { l.fail(t, false, "echo panic >&2; exit 2") }
+
+func (l launch) fail(t *testing.T, closed bool, script string) {
+	r := l.rig(t)
+	r.m.script = []reply{l.tool("touch " + r.home + "/ran"), {Text: "one"}}
+	l.start(r, r.register(l.surface, hook.Binding{Command: []string{"sh", "-c", script}, Events: []hook.Name{hook.BeforeTool}, FailClosed: closed}))
+	r.m.call(1)
+	if ran := r.exists("ran"); ran == closed {
+		t.Errorf("ran %v", ran)
 	}
 }
 

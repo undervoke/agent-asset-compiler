@@ -15,8 +15,11 @@ import (
 type Binding struct {
 	// Name identifies the owner among other hooks: a file name on OpenCode and
 	// Pi, and the group key on Antigravity.
-	Name    string   `json:"name"`
-	Command []string `json:"command"` // argv of a program that calls Serve
+	Name string `json:"name"`
+	// Command is the argv of a program that calls Serve. It starts in the
+	// directory of the session, except on Antigravity and for a user hook of
+	// Cursor.
+	Command []string `json:"command"`
 	Events  []Name   `json:"events"`
 	Tools   []string `json:"tools,omitempty"` // native tool names; none means every tool
 	Seconds int      `json:"seconds,omitempty"`
@@ -93,7 +96,11 @@ func (b Binding) native(harness string) map[string]any {
 			continue
 		}
 		run := map[string]any{"type": "command", "command": shell(b.Command), "timeout": b.Seconds}
-		if b.FailClosed && row.contract == string(BeforeTool) {
+		if !b.FailClosed || row.contract != string(BeforeTool) {
+			// Claude Code, Codex and Cursor read exit code 2 as a refusal, but a
+			// Go program that panics and a go tool that is missing end with it too.
+			run["command"] = shell(b.Command) + " || exit 1"
+		} else {
 			// Each harness reads only its own key.
 			run[map[string]string{"claude-code": "onFailure", "cursor": "failClosed"}[harness]] =
 				map[string]any{"claude-code": "block", "cursor": true}[harness]
