@@ -39,10 +39,7 @@ func (p *planner) claude(r Rule) Result {
 		p.set("settings", []string{rule}, "permissions", list)
 		result.Needs = []string{"the session reads the settings file"}
 	}
-	switch r.Effect {
-	case Ask:
-		result.Needs = append(result.Needs, "someone answers the prompt; without one, claude -p refuses the call")
-	case Allow:
+	if r.Effect == Allow {
 		result.Limits = []string{"a deny or ask rule from another source still applies"}
 	}
 	return result
@@ -118,7 +115,7 @@ func (p *planner) codex(r Rule) Result {
 	case r.Effect == Show:
 		return shownByHiding
 	case r.Command != "" && !isPrefix:
-		return Result{Limits: []string{"Codex rules match whole leading words only"}}
+		return Result{Limits: []string{"Codex Desktop rules match whole leading words only"}}
 	case r.Command != "":
 		quoted, _ := json.Marshal(words)
 		reason, _ := json.Marshal(r.Reason)
@@ -133,7 +130,7 @@ func (p *planner) codex(r Rule) Result {
 		case Allow:
 			result.Limits = append(result.Limits, "the command also runs outside the sandbox")
 		case Ask:
-			result.Needs = append(result.Needs, "an approval policy that asks; \"never\" refuses the call")
+			result.Limits = append(result.Limits, "an approved command still runs inside the sandbox, which can stop it or ask again")
 		}
 		return result
 	case !r.Effect.refuses() || setting == "":
@@ -152,7 +149,7 @@ var modes = map[Effect]string{Allow: "approve", Ask: "prompt"}
 func (p *planner) codexServer(r Rule) Result {
 	entry := []string{"mcp_servers", r.Server}
 	// Without a connection Codex rejects the entry and with it the whole config.
-	result := Result{Needs: []string{"the server's connection in the same entry; without it Codex cannot read its config"}}
+	result := Result{Needs: []string{"the server's connection in the same entry; without it Codex Desktop cannot read its config"}}
 	set := func(value any, key ...string) {
 		p.set("settings", value, append(slices.Clone(entry), key...)...)
 		result.Mechanism = key[len(key)-1]
@@ -173,9 +170,6 @@ func (p *planner) codexServer(r Rule) Result {
 		return Result{Mechanism: "default_tools_approval_mode", Limits: []string{"a rule that asks about the whole server wins, so the call still asks"}}
 	default:
 		set(modes[r.Effect], "tools", r.Tool, "approval_mode")
-	}
-	if r.Effect == Ask {
-		result.Needs = append(result.Needs, "an approval policy that asks; \"never\" runs the call when the sandbox is off, and refuses it otherwise")
 	}
 	return result
 }
@@ -233,8 +227,6 @@ func (p *planner) piBuiltin(r Rule, worker, hide bool) Result {
 	return result
 }
 
-const presetAsks = "a toolPermission preset other than always-proceed, which answers the prompt itself"
-
 // antigravity keeps built-ins visible whatever its rules say.
 func (p *planner) antigravity(r Rule) Result {
 	if r.Effect == Hide || r.Effect == Show {
@@ -259,11 +251,8 @@ func (p *planner) antigravity(r Rule) Result {
 	}
 	p.set("settings", []string{rule}, "permissions", string(r.Effect))
 	result := Result{Mechanism: "permissions." + string(r.Effect), Blocked: r.Effect == Deny}
-	switch {
-	case r.Effect == Allow && r.Builtin == "write":
+	if r.Effect == Allow && r.Builtin == "write" {
 		result.Limits = []string{"it allows reading every file too"}
-	case r.Effect == Ask && p.surface == session.AntigravityCLI:
-		result.Needs = []string{presetAsks}
 	}
 	return result
 }

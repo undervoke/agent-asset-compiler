@@ -60,7 +60,8 @@ const (
 	Deny Decision = "deny"
 	// Ask requests a permission decision even where the harness would not.
 	Ask Decision = "ask"
-	// Approve also grants the permission the harness would ask for.
+	// Approve also grants the permission the harness would ask for. On OpenCode
+	// and Codex Desktop that includes what the user's own rules ask about.
 	Approve Decision = "approve"
 )
 

@@ -15,7 +15,8 @@ import (
 
 // Target is a built-in tool or the tools of an MCP server.
 type Target struct {
-	// Builtin is a common name of names.tsv, such as "shell" or "web_search".
+	// Builtin is a common name of names.tsv, such as "shell" or "web_search",
+	// or Rest in a rule of Permit.
 	Builtin string `json:"builtin,omitempty"`
 	// Command narrows "shell" to commands. In a rule it is a pattern for one
 	// simple command: * matches any text, and a final " *" that is the only one
@@ -25,6 +26,9 @@ type Target struct {
 	Server string `json:"server,omitempty"` // Server.Name of an MCP server
 	Tool   string `json:"tool,omitempty"`   // empty means every tool of Server
 }
+
+// Rest is the Target.Builtin of a rule for the calls no other rule covers.
+const Rest = "*"
 
 func (t Target) String() string {
 	switch {

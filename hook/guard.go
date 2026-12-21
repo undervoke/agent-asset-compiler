@@ -12,6 +12,7 @@ import (
 func Guard(surface session.Surface, rules []tool.Rule, servers []tool.Server) func(Event) (Reply, error) {
 	supports, err := surface.Capabilities("")
 	decisions := map[tool.Effect]Decision{tool.Allow: Approve, tool.Ask: Ask, tool.Deny: Deny}
+	features := map[tool.Effect]string{tool.Allow: "approve", tool.Ask: "ask", tool.Deny: "deny"}
 	return func(event Event) (Reply, error) {
 		if err != nil || event.Name != BeforeTool {
 			return Reply{}, err
@@ -22,9 +23,9 @@ func Guard(surface session.Surface, rules []tool.Rule, servers []tool.Server) fu
 			return Reply{}, errors.New("the before_tool event names no tool")
 		}
 		rule, found := tool.Decide(surface, rules, event.Tool.Call, servers)
-		// Where a hook cannot ask, tool.Permit put the rule in the harness,
-		// which asks once the call passes here.
-		if !found || rule.Effect == tool.Ask && !supports.Supports(string(BeforeTool), "ask") {
+		// Where a hook cannot ask or approve, tool.Permit put the rule in the
+		// harness, which decides once the call passes here.
+		if !found || rule.Effect != tool.Deny && !supports.Supports(string(BeforeTool), features[rule.Effect]) {
 			return Reply{}, nil
 		}
 		return Reply{Decision: decisions[rule.Effect], Reason: rule.Reason}, nil

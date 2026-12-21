@@ -332,14 +332,14 @@ tool_permission	allow	cursor-sdk	unsupported	""	""	""
 tool_permission	allow	antigravity-acp	native	""	1.6.1	""
 tool_permission	allow	claude-stream-json	native	""	2.1.353	""
 tool_permission	allow	pi-rpc	native	""	1.10.0	the harness never asks
-tool_permission	ask	opencode	native	""	2.5.1	""
-tool_permission	ask	antigravity-cli	native	""	1.6.1	""
-tool_permission	ask	claude-code	native	""	2.1.353	""
-tool_permission	ask	codex-desktop	native	""	0.179.0-alpha.5.1	command prefixes and MCP tools only
+tool_permission	ask	opencode	native	""	2.5.1	tool/conditions.tsv has the launches where nobody is asked
+tool_permission	ask	antigravity-cli	native	""	1.6.1	tool/conditions.tsv has the launches where nobody is asked
+tool_permission	ask	claude-code	native	""	2.1.353	tool/conditions.tsv has the launches where nobody is asked
+tool_permission	ask	codex-desktop	native	""	0.179.0-alpha.5.1	command prefixes and MCP tools only; tool/conditions.tsv has the launches where nobody is asked
 tool_permission	ask	pi	adapter	""	1.10.0	""
 tool_permission	ask	cursor-sdk	unsupported	""	""	""
-tool_permission	ask	antigravity-acp	native	""	1.6.1	""
-tool_permission	ask	claude-stream-json	native	""	2.1.353	""
+tool_permission	ask	antigravity-acp	native	""	1.6.1	tool/conditions.tsv has the launches where nobody is asked
+tool_permission	ask	claude-stream-json	native	""	2.1.353	tool/conditions.tsv has the launches where nobody is asked
 tool_permission	ask	pi-rpc	adapter	""	1.10.0	""
 tool_permission	deny	opencode	native	""	2.5.1	""
 tool_permission	deny	antigravity-cli	native	""	1.6.1	""
@@ -350,3 +350,12 @@ tool_permission	deny	cursor-sdk	native	""	""	edit and write only together; MCP t
 tool_permission	deny	antigravity-acp	native	""	1.6.1	""
 tool_permission	deny	claude-stream-json	native	""	2.1.353	""
 tool_permission	deny	pi-rpc	adapter	""	1.10.0	""
+tool_permission	rest	opencode	adapter	""	2.5.1	""
+tool_permission	rest	antigravity-cli	adapter	""	1.6.1	""
+tool_permission	rest	claude-code	adapter	""	2.1.353	""
+tool_permission	rest	codex-desktop	adapter	""	0.179.0-alpha.5.1	deny only, because an approval would also answer what a rule of the user asks about; checked with the bundled CLI, not Codex Desktop
+tool_permission	rest	pi	adapter	""	1.10.0	""
+tool_permission	rest	cursor-sdk	adapter	""	""	deny only; every MCP server has to be described with its tools
+tool_permission	rest	antigravity-acp	adapter	""	1.6.1	""
+tool_permission	rest	claude-stream-json	adapter	""	2.1.353	""
+tool_permission	rest	pi-rpc	adapter	""	1.10.0	""

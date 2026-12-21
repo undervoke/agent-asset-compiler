@@ -6,7 +6,10 @@ import type { Roots, Scope } from "./skill.js";
 /** A built-in tool, or the tools of an MCP server. */
 export type Target =
   | {
-      /** A common name, such as `shell` or `web_search`. */
+      /**
+       * A common name, such as `shell` or `web_search`. In a rule of `permit`,
+       * `*` stands for the calls no other rule covers.
+       */
       builtin: string;
       /**
        * Narrows `shell` to commands. In a rule it is a pattern for one simple
@@ -46,6 +49,9 @@ export type Rule = Target & {
   reason?: string;
 };
 
+/** A rule of `Plan.guard`. `allowed` and `asked` mark what the harness decides about, so that a hook leaves it alone. */
+export type GuardRule = Target & { effect: Rule["effect"] | "allowed" | "asked"; reason?: string };
+
 /**
  * What the model may discover. Showing narrows only the group it names: shown
  * built-ins hide the other built-ins, and shown tools of a server its others.
@@ -70,7 +76,7 @@ export interface Plan {
   /** Options to launch a worker with. */
   args?: string[];
   /** What only a hook can do: bind a command that answers with `guard` of `hook` and these rules, which need no servers. */
-  guard?: Rule[];
+  guard?: GuardRule[];
   results: Result[];
 }
 
@@ -87,7 +93,37 @@ export type Result = Target & {
   needs?: string[];
   /** What stays without guarantee. */
   limits?: string[];
+  /**
+   * What a rule of `permit` comes to by how the session is launched, or a
+   * stricter one of the request that covers all of its target. `under` picks
+   * the one for a launch.
+   */
+  resolutions?: Resolution[];
 };
+
+/**
+ * What a session is launched with that decides about calls, such as
+ * `{ approval_policy: "never" }`. tool/conditions.tsv has the names and values.
+ * A name that is left out can have any value, also where the harness has a
+ * default. The `agentMode` "" of Antigravity CLI is a value.
+ */
+export type Condition = Record<string, string>;
+
+/** What a rule comes to under a condition. A sandbox can still stop a call that runs. */
+export interface Resolution {
+  /** The values that lead to the outcome. Missing means any launch. */
+  when?: Record<string, string[]>;
+  /**
+   * `prompt` waits for the person at the terminal or the host of a worker,
+   * `review` leaves the decision to a model of the harness, `run` asks nobody.
+   */
+  outcome: "prompt" | "review" | "run" | "reject" | "unknown";
+  /** The version a call was made on. Missing for what only documentation says. */
+  verified_version?: string;
+  /** What an unknown outcome depends on. */
+  needs?: string[];
+  note?: string;
+}
 
 /** Returns the names under which calls to the target reach a hook. Empty when the surface has no such tool, or a server needs `tools`. */
 export function names(surface: Surface, target: Target, servers?: Server[]): Promise<string[]> {
@@ -100,7 +136,7 @@ export function identify(surface: Surface, toolCall: Call, servers?: Server[]): 
 }
 
 /** Returns the strictest rule that covers a call, or null. */
-export function decide(surface: Surface, rules: Rule[], toolCall: Call, servers?: Server[]): Promise<Rule | null> {
+export function decide(surface: Surface, rules: GuardRule[], toolCall: Call, servers?: Server[]): Promise<Rule | null> {
   return call("tool.decide", { surface, rules, call: toolCall, servers });
 }
 
@@ -110,6 +146,15 @@ export function expose(surface: Surface, exposure: Exposure, servers?: Server[])
 
 export function permit(surface: Surface, rules: Rule[], servers?: Server[]): Promise<Plan> {
   return call("tool.permit", { surface, rules, servers });
+}
+
+/**
+ * Returns what a rule comes to in a session launched under the condition. It is
+ * unknown when the condition leaves out something whose values do not all lead
+ * to the same outcome, or has a value nobody checked.
+ */
+export function under(result: Result, condition: Condition): Promise<Resolution> {
+  return call("tool.under", { result, condition });
 }
 
 /** Returns the path of a `Setting.file`. The name is that of a rules file. */

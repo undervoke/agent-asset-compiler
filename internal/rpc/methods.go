@@ -229,6 +229,12 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	}) (any, error) {
 		return plan(tool.Permit(p.Surface, p.Rules, p.Servers))
 	}),
+	"tool.under": method(func(_ call, p struct {
+		Result    tool.Result
+		Condition tool.Condition
+	}) (any, error) {
+		return p.Result.Under(p.Condition), nil
+	}),
 	"tool.resolve": method(func(_ call, p struct {
 		Surface           session.Surface
 		Scope, File, Name string

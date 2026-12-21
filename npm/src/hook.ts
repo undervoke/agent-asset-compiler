@@ -3,7 +3,7 @@ import { text } from "node:stream/consumers";
 import { call } from "./rpc.js";
 import type { Identity, Surface } from "./session.js";
 import type { Roots, Scope } from "./skill.js";
-import type { Call, Rule, Server } from "./tool.js";
+import type { Call, GuardRule, Server } from "./tool.js";
 
 export type Name = "before_tool" | "after_tool" | "session_start" | "stop";
 
@@ -53,7 +53,7 @@ export interface Event extends Identity {
 
 /** What a hook answers. An empty reply changes nothing. */
 export interface Reply {
-  /** `ask` requests a permission decision, and `approve` grants the one the harness would ask for. */
+  /** `ask` requests a permission decision, and `approve` grants the one the harness would ask for, on OpenCode and Codex also what the user's own rules ask about. */
   decision?: "deny" | "ask" | "approve";
   /** Shown to the agent with a denial, or with a request. */
   reason?: string;
@@ -113,6 +113,6 @@ export async function serve(surface: Surface, handle: (event: Event) => Reply | 
 }
 
 /** Answers `before_tool` from permission rules, such as the `guard` of a `Plan`. A call no rule covers passes. */
-export function guard(surface: Surface, rules: Rule[], servers?: Server[]): (event: Event) => Promise<Reply> {
+export function guard(surface: Surface, rules: GuardRule[], servers?: Server[]): (event: Event) => Promise<Reply> {
   return (event) => call("hook.guard", { surface, rules, servers, event });
 }

@@ -51,10 +51,16 @@ func (s Surface) Capabilities(version string) (Capabilities, error) {
 
 // Supports reports whether APK provides the feature.
 func (c Capabilities) Supports(protocol, feature string) bool {
+	support := c.Find(protocol, feature).Support
+	return support == "native" || support == "adapter"
+}
+
+// Find returns the row of a feature, which is empty when there is none.
+func (c Capabilities) Find(protocol, feature string) Capability {
 	for _, row := range c {
 		if row.Protocol == protocol && row.Feature == feature {
-			return row.Support == "native" || row.Support == "adapter"
+			return row
 		}
 	}
-	return false
+	return Capability{}
 }

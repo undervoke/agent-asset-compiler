@@ -1,0 +1,91 @@
+effect	target	surface	condition	outcome	verified_version	note
+allow	command,shell,mcp,read,write,edit,hook	opencode	""	run	2.5.1	""
+allow	*	opencode	""	run	""	documented
+allow	command,mcp,read,write,edit,hook	antigravity-cli	toolPermission=request-review|proceed-in-sandbox|always-proceed;agentMode=|accept-edits|plan	run	1.6.1	""
+allow	shell	antigravity-cli	agentMode=|accept-edits|plan	run	1.6.1	""
+allow	command,mcp,read,write,edit,hook	antigravity-cli	toolPermission=strict;agentMode=|accept-edits|plan	prompt	1.6.1	""
+allow	command,shell,mcp,read,write,edit,hook	antigravity-cli	agentMode=auto	unknown	""	a check of the mode, which a session without agentMode runs in too where the account has it
+allow	read	claude-code	""	run	2.1.353	""
+allow	command	claude-code	permission_mode=default|manual|acceptEdits|bypassPermissions|dontAsk	run	2.1.353	""
+allow	command	claude-code	permission_mode=auto|plan	unknown	""	what the rule allows: auto mode sets aside one that can run any code, such as python *, and every one for commands under autoMode.classifyAllShell; plan mode may too where the account has auto mode
+allow	shell	claude-code	permission_mode=default|manual|acceptEdits|bypassPermissions|dontAsk	run	2.1.353	""
+allow	shell	claude-code	permission_mode=auto	review	""	auto mode sets aside a rule for the whole tool and leaves the call to its classifier
+allow	shell	claude-code	permission_mode=plan	unknown	""	whether the account has auto mode, whose classifier then decides in plan mode, which asks otherwise
+allow	subagent	claude-code	permission_mode=default|manual|acceptEdits|bypassPermissions|dontAsk	run	""	documented
+allow	subagent	claude-code	permission_mode=auto	review	""	auto mode sets aside a rule for the whole tool and leaves the call to its classifier
+allow	mcp,write,edit	claude-code	permission_mode=default|manual|acceptEdits|auto|bypassPermissions|dontAsk	run	2.1.353	""
+allow	mcp,write,edit	claude-code	permission_mode=plan	prompt	2.1.353	""
+allow	*	claude-code	permission_mode=default|manual|acceptEdits|auto|bypassPermissions|dontAsk	run	""	documented
+allow	hook	claude-code	permission_mode=default|manual|acceptEdits|bypassPermissions|dontAsk	run	2.1.353	""
+allow	hook	claude-code	permission_mode=auto	unknown	""	a check where the classifier of auto mode works
+allow	hook	claude-code	permission_mode=plan	unknown	""	what the call does: plan mode runs one that only reads and asks about any other
+allow	command,mcp,hook	codex-desktop	""	run	0.179.0-alpha.5.1	""
+allow	*	pi	""	run	1.10.0	""
+allow	command,mcp,read,write,edit,hook	antigravity-acp	toolPermission=request-review|proceed-in-sandbox|always-proceed;mode=default|accept-edits|plan	run	1.6.1	""
+allow	shell	antigravity-acp	mode=default|accept-edits|plan	run	1.6.1	""
+allow	command,mcp,read,write,edit,hook	antigravity-acp	toolPermission=strict;mode=default|accept-edits|plan	prompt	1.6.1	""
+allow	command,shell,mcp,read,write,edit,hook	antigravity-acp	mode=auto	unknown	""	a check of the mode, which only some accounts are offered
+allow	read	claude-stream-json	""	run	2.1.353	""
+allow	command	claude-stream-json	permission_mode=default|manual|acceptEdits|bypassPermissions|dontAsk	run	2.1.353	""
+allow	command	claude-stream-json	permission_mode=auto|plan	unknown	""	what the rule allows: auto mode sets aside one that can run any code, such as python *, and every one for commands under autoMode.classifyAllShell; plan mode may too where the account has auto mode
+allow	shell	claude-stream-json	permission_mode=default|manual|acceptEdits|bypassPermissions|dontAsk	run	2.1.353	""
+allow	shell	claude-stream-json	permission_mode=auto	review	""	auto mode sets aside a rule for the whole tool and leaves the call to its classifier
+allow	shell	claude-stream-json	permission_mode=plan	unknown	""	whether the account has auto mode, whose classifier then decides in plan mode, which asks otherwise
+allow	subagent	claude-stream-json	permission_mode=default|manual|acceptEdits|bypassPermissions|dontAsk	run	""	documented
+allow	subagent	claude-stream-json	permission_mode=auto	review	""	auto mode sets aside a rule for the whole tool and leaves the call to its classifier
+allow	mcp,write,edit	claude-stream-json	permission_mode=default|manual|acceptEdits|auto|bypassPermissions|dontAsk	run	2.1.353	""
+allow	mcp,write,edit	claude-stream-json	permission_mode=plan;prompt_tool=stdio	prompt	2.1.353	""
+allow	mcp,write,edit	claude-stream-json	permission_mode=plan;prompt_tool=none	reject	2.1.353	""
+allow	*	claude-stream-json	permission_mode=default|manual|acceptEdits|auto|bypassPermissions|dontAsk	run	""	documented
+allow	hook	claude-stream-json	permission_mode=default|manual|acceptEdits|bypassPermissions|dontAsk	run	2.1.353	""
+allow	hook	claude-stream-json	permission_mode=auto	unknown	""	a check where the classifier of auto mode works
+allow	hook	claude-stream-json	permission_mode=plan	unknown	""	what the call does: plan mode runs one that only reads and asks about any other
+allow	*	pi-rpc	""	run	1.10.0	""
+ask	command,shell,mcp,read,write,edit,hook	opencode	client=mini|api	prompt	2.5.1	""
+ask	command,shell,mcp,read,write,edit,hook	opencode	client=tui;auto=false	prompt	2.5.1	""
+ask	command,shell,mcp,read,write,edit,hook	opencode	client=run;auto=false	reject	2.5.1	""
+ask	command,shell,mcp,read,write,edit,hook	opencode	client=tui|run;auto=true	run	2.5.1	""
+ask	*	opencode	client=mini|api	prompt	""	documented
+ask	*	opencode	client=tui;auto=false	prompt	""	documented
+ask	*	opencode	client=run;auto=false	reject	""	documented
+ask	*	opencode	client=tui|run;auto=true	run	""	documented
+ask	command,shell,mcp,read,write,edit,hook	antigravity-cli	toolPermission=request-review|proceed-in-sandbox|strict;agentMode=|accept-edits|plan	prompt	1.6.1	""
+ask	command,shell,mcp,read,write,edit,hook	antigravity-cli	toolPermission=always-proceed;agentMode=|accept-edits|plan	run	1.6.1	""
+ask	command,shell,mcp,read,write,edit,hook	antigravity-cli	agentMode=auto	unknown	""	a check of the mode, which a session without agentMode runs in too where the account has it
+ask	command,mcp,read,write,edit	claude-code	permission_mode=default|manual|acceptEdits|auto|bypassPermissions|plan	prompt	2.1.353	""
+ask	command,mcp,read,write,edit	claude-code	permission_mode=dontAsk	reject	2.1.353	""
+ask	*	claude-code	permission_mode=default|manual|acceptEdits|auto|bypassPermissions|plan	prompt	""	documented
+ask	*	claude-code	permission_mode=dontAsk	reject	""	documented
+ask	shell	claude-code	permission_mode=default|manual|acceptEdits|auto|bypassPermissions|plan;sandbox=off	prompt	2.1.353	""
+ask	shell	claude-code	permission_mode=dontAsk;sandbox=off	reject	2.1.353	""
+ask	shell	claude-code	permission_mode=default|manual|bypassPermissions;sandbox=auto-allow	run	2.1.353	a sandboxed command skips a rule for the whole shell, but not one for a command
+ask	hook	claude-code	""	prompt	2.1.353	""
+ask	command	codex-desktop	approval_policy=on-request;approvals_reviewer=user	prompt	0.179.0-alpha.5.1	""
+ask	command	codex-desktop	approval_policy=on-request;approvals_reviewer=auto_review	review	0.179.0-alpha.5.1	""
+ask	command	codex-desktop	approval_policy=granular;granular.rules=true;approvals_reviewer=user	prompt	0.179.0-alpha.5.1	""
+ask	command	codex-desktop	approval_policy=granular;granular.rules=true;approvals_reviewer=auto_review	review	0.179.0-alpha.5.1	""
+ask	command	codex-desktop	approval_policy=granular;granular.rules=false	reject	0.179.0-alpha.5.1	""
+ask	command,mcp	codex-desktop	approval_policy=untrusted	prompt	0.179.0-alpha.5.1	whatever the reviewer
+ask	command	codex-desktop	approval_policy=never	reject	0.179.0-alpha.5.1	""
+ask	mcp	codex-desktop	approval_policy=on-request|granular;approvals_reviewer=user	prompt	0.179.0-alpha.5.1	""
+ask	mcp	codex-desktop	approval_policy=on-request|granular;approvals_reviewer=auto_review	review	0.179.0-alpha.5.1	""
+ask	mcp	codex-desktop	approval_policy=never;sandbox_mode=read-only|workspace-write	reject	0.179.0-alpha.5.1	""
+ask	mcp	codex-desktop	approval_policy=never;sandbox_mode=danger-full-access	run	0.179.0-alpha.5.1	""
+ask	*	pi	""	prompt	1.10.0	""
+ask	command,shell,mcp,hook	antigravity-acp	mode=default|accept-edits|plan	prompt	1.6.1	""
+ask	read,write,edit	antigravity-acp	toolPermission=request-review|proceed-in-sandbox|strict;mode=default|accept-edits|plan	prompt	1.6.1	""
+ask	read,write,edit	antigravity-acp	toolPermission=always-proceed;mode=default|accept-edits|plan	run	1.6.1	""
+ask	command,shell,mcp,read,write,edit,hook	antigravity-acp	mode=auto	unknown	""	a check of the mode, which only some accounts are offered
+ask	command,mcp,read,write,edit	claude-stream-json	permission_mode=default|manual|acceptEdits|auto|bypassPermissions|plan;prompt_tool=stdio	prompt	2.1.353	""
+ask	command,mcp,read,write,edit	claude-stream-json	permission_mode=default|manual|acceptEdits|auto|bypassPermissions|plan;prompt_tool=none	reject	2.1.353	""
+ask	command,mcp,read,write,edit	claude-stream-json	permission_mode=dontAsk	reject	2.1.353	""
+ask	*	claude-stream-json	permission_mode=default|manual|acceptEdits|auto|bypassPermissions|plan;prompt_tool=stdio	prompt	""	documented
+ask	*	claude-stream-json	permission_mode=default|manual|acceptEdits|auto|bypassPermissions|plan;prompt_tool=none	reject	""	documented
+ask	*	claude-stream-json	permission_mode=dontAsk	reject	""	documented
+ask	shell	claude-stream-json	permission_mode=default|manual|acceptEdits|auto|bypassPermissions|plan;prompt_tool=stdio;sandbox=off	prompt	2.1.353	""
+ask	shell	claude-stream-json	permission_mode=default|manual|acceptEdits|auto|bypassPermissions|plan;prompt_tool=none;sandbox=off	reject	2.1.353	""
+ask	shell	claude-stream-json	permission_mode=dontAsk;sandbox=off	reject	2.1.353	""
+ask	shell	claude-stream-json	permission_mode=default|manual|bypassPermissions;sandbox=auto-allow	run	2.1.353	a sandboxed command skips a rule for the whole shell, but not one for a command
+ask	hook	claude-stream-json	prompt_tool=stdio	prompt	2.1.353	""
+ask	hook	claude-stream-json	prompt_tool=none	reject	2.1.353	""
+ask	*	pi-rpc	""	prompt	1.10.0	""

@@ -26,6 +26,11 @@ const (
 	Ask Effect = "ask"
 	// Deny refuses a call. It wins over Ask, and Ask over Allow.
 	Deny Effect = "deny"
+
+	// Allowed and Asked are only in Plan.Guard. They mark what an Allow or Ask
+	// covers that the harness decides about, so that a hook leaves it alone.
+	Allowed Effect = "allowed"
+	Asked   Effect = "asked"
 )
 
 type Rule struct {
@@ -88,6 +93,10 @@ type Result struct {
 	Blocked bool     `json:"blocked"`
 	Needs   []string `json:"needs,omitempty"`  // conditions the caller has to meet
 	Limits  []string `json:"limits,omitempty"` // what stays without guarantee
+	// Resolutions are what a rule of Permit comes to by how the session is
+	// launched, or a stricter one of the request that covers all of its target.
+	// Under picks the one for a launch.
+	Resolutions []Resolution `json:"resolutions,omitempty"`
 }
 
 type planner struct {
@@ -97,7 +106,8 @@ type planner struct {
 	supports session.Capabilities
 	servers  []Server // under registered names, as in rules
 	rules    []Rule
-	flags    []string // order of lists
+	applied  map[Rule]string // the mechanism of each rule of Permit
+	flags    []string        // order of lists
 	lists    map[string][]string
 	policy   strings.Builder // Codex command rules
 }
@@ -110,7 +120,7 @@ func newPlanner(surface session.Surface, rules []Rule, servers []Server) (*plann
 	// A misspelled built-in would otherwise become a rule that matches nothing,
 	// reported as blocked. Delete when Builtin is no longer a string.
 	for _, r := range rules {
-		known := slices.ContainsFunc(names, func(n name) bool { return n.builtin == r.Builtin })
+		known := r.Builtin == Rest || slices.ContainsFunc(names, func(n name) bool { return n.builtin == r.Builtin })
 		if (r.Server == "") != known || r.Command != "" && r.Builtin != "shell" {
 			return nil, fmt.Errorf("%+v names neither a common built-in tool nor an MCP server", r.Target)
 		}
@@ -284,29 +294,131 @@ func Permit(surface session.Surface, rules []Rule, servers []Server) (Plan, erro
 			return Plan{}, fmt.Errorf("%s: %q is not a permission", r.Target, r.Effect)
 		}
 	}
-	for _, effect := range order {
-		for i, r := range p.rules {
-			if r.Effect != effect {
-				continue
-			}
-			result := encoders[p.harness](p, r)
-			if result.Mechanism == "" {
-				result = p.guard(r, result)
-			}
-			p.add(rules[i], result)
+	// What the rest comes to depends on every other rule.
+	turn := func(i int) int {
+		if p.rules[i].Builtin == Rest {
+			return len(order)
 		}
+		return slices.Index(order, p.rules[i].Effect)
 	}
-	if slices.ContainsFunc(p.Guard, func(r Rule) bool { return r.Effect == Allow }) {
-		// The hook's approval would also answer the prompt of a stricter rule
-		// that only the harness holds.
-		for _, r := range p.rules {
-			if r.Effect == Ask && !slices.Contains(p.Guard, r) {
-				p.Guard = append(p.Guard, r)
-			}
-		}
+	turns := make([]int, len(p.rules))
+	for i := range turns {
+		turns[i] = i
+	}
+	slices.SortStableFunc(turns, func(a, b int) int { return turn(a) - turn(b) })
+	p.applied = map[Rule]string{}
+	for _, i := range turns {
+		result := p.permit(p.rules[i])
+		p.applied[p.rules[i]] = result.Mechanism
+		p.add(rules[i], result)
+	}
+	p.inform()
+	for n, i := range turns {
+		p.Results[n].Resolutions = p.resolutions(p.rules[i])
 	}
 	return p.finish(), nil
 }
+
+// inform tells the hook which calls the harness decides about: beside a rule for
+// the rest those that any other covers, and beside an approval, which would
+// answer their prompt, those that a rule asks about. The hook refuses what a
+// rule denies too, because it sees some calls that the harness takes for others.
+func (p *planner) inform() {
+	holds := func(is func(Rule) bool) bool { return slices.ContainsFunc(p.Guard, is) }
+	rested := holds(func(r Rule) bool { return r.Builtin == Rest })
+	approves := holds(func(r Rule) bool { return r.Effect == Allow })
+	for _, r := range p.rules {
+		if p.applied[r] == hookHeld || !rested && !(approves && r.Effect == Ask) {
+			continue
+		}
+		if r.Effect != Deny {
+			r = Rule{Target: r.Target, Effect: map[Effect]Effect{Allow: Allowed, Ask: Asked}[r.Effect]}
+		}
+		p.leave(r)
+	}
+}
+
+func (p *planner) permit(r Rule) Result {
+	var result Result
+	if r.Builtin == Rest {
+		result = p.rest(r)
+	} else if result = encoders[p.harness](p, r); result.Mechanism == "" {
+		result = p.guard(r, result)
+	}
+	if need := approvals[p.harness]; r.Effect == Allow && result.Mechanism == hookHeld && need != "" {
+		result.Needs = append(result.Needs, need)
+	}
+	if p.harness == "codex" && result.Mechanism != "" {
+		result.Limits = append(result.Limits, bundledOnly)
+		if r.Effect == Ask {
+			result.Limits = append(result.Limits, "Codex Desktop can set another approval policy for a turn")
+		}
+	}
+	return result
+}
+
+const bundledOnly = "checked with the bundled CLI, not in Codex Desktop itself"
+
+// approvals tell what has to be so because the approval of a hook would grant
+// it too. The other harnesses still ask what a rule of the user asks about.
+var approvals = map[string]string{
+	"opencode": "no rule from another source, such as the user's settings, asks about these calls, because the hook's approval answers that too",
+	"codex":    "no rule from another source, such as the user's settings, asks about these calls and none asks to leave the sandbox, because the hook's approval answers that too",
+}
+
+// gatewayLimits tell what a rule for the rest does about the way to other tools.
+var gatewayLimits = map[string]string{
+	"opencode":    "a program given to execute can send HTTP requests itself, which only a rule for web_fetch covers",
+	"pi":          "a program given to codemode can run classifier and image models itself",
+	"antigravity": "the model finds an MCP tool that is not declared by reading a file, which only a rule for read allows",
+}
+
+// rest leaves the calls no other rule covers to a hook. A setting would not do:
+// each harness has some default that also changes what a matched rule comes to,
+// such as dontAsk of Claude Code, which refuses what a rule asks about.
+func (p *planner) rest(r Rule) Result {
+	switch {
+	case r.Effect != Allow:
+	case p.harness == "pi":
+		return p.pi(r)
+	case p.harness == "opencode":
+		// An approval would also answer what a rule of the user asks about.
+		return Result{Mechanism: "OpenCode runs every call that no rule is about",
+			Limits: []string{"a deny or ask rule from another source still applies", "OpenCode asks before it reads a .env file"}}
+	case p.harness == "codex":
+		return Result{Limits: []string{"it takes the approval of a hook, which would also answer what a rule from another source, such as the user's settings, asks about; Codex Desktop does not tell a hook which it is"}}
+	}
+	if limits := p.unguardable(r); limits != nil {
+		return Result{Limits: limits}
+	}
+	for _, other := range p.rules {
+		if limits := p.confused(other); limits != nil {
+			return Result{Limits: append([]string{fmt.Sprintf("it would also apply to %s, which a hook cannot tell from the rest", other.Target)}, limits...)}
+		}
+		if other.Effect == Ask && p.applied[other] == "" && len(p.calls(other.Target)) > 0 {
+			return Result{Limits: []string{fmt.Sprintf("it conflicts with the rule that asks about %s, which nothing applies: a hook would refuse or allow those calls instead, or let them run", other.Target)}}
+		}
+	}
+	p.leave(r)
+	result := Result{Mechanism: hookHeld, Blocked: r.Effect == Deny, Needs: []string{hookNeeded}}
+	if r.Effect != Allow {
+		result.Limits = []string{"it covers the harness's own tools without a common name too",
+			"an allowed command with a redirection, substitution or assignment counts as one no rule covers"}
+		if limit := gatewayLimits[p.harness]; limit != "" {
+			result.Limits = append(result.Limits, limit)
+		}
+	}
+	if p.harness == "codex" && r.Effect == Deny {
+		result.Limits = append(result.Limits, "no hook sees the web search")
+	}
+	return result
+}
+
+// hookHeld is the mechanism of a rule in Plan.Guard.
+const (
+	hookHeld   = "BeforeTool hook"
+	hookNeeded = "a BeforeTool hook that answers with hook.Guard and that hook.Check reports as ready"
+)
 
 // guard leaves a rule to a BeforeTool hook if the surface has one that can
 // tell the target from other tools.
@@ -315,38 +427,53 @@ func (p *planner) guard(r Rule, native Result) Result {
 		limits = slices.DeleteFunc(limits, func(l string) bool { return slices.Contains(native.Limits, l) })
 		return Result{Limits: append(native.Limits, limits...)}
 	}
-	result := Result{Mechanism: "BeforeTool hook", Blocked: r.Effect == Deny, Needs: []string{"a BeforeTool hook that answers with hook.Guard"}}
-	if r.Effect == Ask && p.surface == session.AntigravityCLI {
-		result.Needs = append(result.Needs, presetAsks)
-	}
+	result := Result{Mechanism: hookHeld, Blocked: r.Effect == Deny, Needs: []string{hookNeeded}}
 	if r.Command != "" {
 		result.Limits = []string{"commands spelled with inner quotes or variables, or started by another program such as sh -c or xargs, are not seen"}
 	}
+	p.leave(r)
 	if !p.serverless(r) {
-		p.Guard = append(p.Guard, r)
 		return result
 	}
 	result.Limits = []string{"a tool of the same name on a server that is not described is covered too"}
 	if r.Tool == "" {
 		result.Limits = append(result.Limits, "tools the server adds later are not covered")
 	}
-	for _, t := range p.tools(r.Target) {
-		p.Guard = append(p.Guard, Rule{Target: t, Effect: r.Effect, Reason: r.Reason})
-	}
 	return result
 }
 
+// leave puts a rule in Plan.Guard, by tool where hooks do not see the server.
+func (p *planner) leave(r Rule) {
+	targets := []Target{r.Target}
+	if p.serverless(r) {
+		targets = p.tools(r.Target)
+	}
+	for _, t := range targets {
+		if rule := (Rule{Target: t, Effect: r.Effect, Reason: r.Reason}); !slices.Contains(p.Guard, rule) {
+			p.Guard = append(p.Guard, rule)
+		}
+	}
+}
+
+// hookFeatures are what a hook has to support to apply an effect.
+var hookFeatures = map[Effect]string{Allow: "approve", Ask: "ask", Deny: "deny"}
+
 // unguardable tells why no hook can apply a rule, or not to its target alone.
 func (p *planner) unguardable(r Rule) []string {
-	feature := map[Effect]string{Allow: "approve", Ask: "ask", Deny: "deny"}[r.Effect]
 	// Codex runs its web search on the model's side, where no hook sees it.
 	hosted := p.harness == "codex" && r.Builtin == "web_search"
 	switch {
-	case r.Server == "" && len(p.calls(r.Target)) == 0:
+	case r.Server == "" && r.Builtin != Rest && len(p.calls(r.Target)) == 0:
 		return []string{fmt.Sprintf("%s has no %s tool", p.surface, r.Builtin)}
-	case !p.supports.Supports("before_tool", feature) || hosted:
+	case !p.supports.Supports("before_tool", hookFeatures[r.Effect]) || hosted:
 		return []string{fmt.Sprintf("neither a setting nor a hook of %s can %s this", p.surface, r.Effect)}
-	case p.serverless(r) && !p.described(r.Server):
+	}
+	return p.confused(r)
+}
+
+// confused tells why a hook would take other calls for those a rule is for.
+func (p *planner) confused(r Rule) []string {
+	if p.serverless(r) && !p.described(r.Server) {
 		return []string{fmt.Sprintf("hooks of %s name an MCP tool without its server, so this needs Server.Tools of every server", p.surface)}
 	}
 	return p.mistakes(r)
