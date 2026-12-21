@@ -43,19 +43,20 @@ type Route struct {
 	Records    string // glob of the files that record input, which may appear only with the first turn
 }
 
-// connectors find the route into an interactive session of each harness. A
+// connectors find the route into a session of each interactive surface. A
 // worker has none: the caller that launched it holds its standard streams.
-var connectors = map[string]func(context.Context, Host, *Connection){
-	"opencode":    connectOpenCode,
-	"antigravity": connectAntigravity,
-	"claude-code": connectClaude,
-	"codex":       connectCodex,
-	"pi":          connectPi,
+var connectors = map[Surface]func(context.Context, Host, *Connection){
+	OpenCode:       connectOpenCode,
+	AntigravityCLI: connectAntigravity,
+	ClaudeCode:     connectClaude,
+	CodexDesktop:   connectCodex,
+	Pi:             connectPi,
 }
 
 // Connect finds the route into an interactive session without sending input.
 func (h Host) Connect(ctx context.Context, id Identity) (Connection, error) {
-	connect := connectors[id.Harness]
+	surface := interactive(id.Harness)
+	connect := connectors[surface]
 	if connect == nil {
 		return Connection{}, fmt.Errorf("no interactive surface for harness %q", id.Harness)
 	}
@@ -64,7 +65,7 @@ func (h Host) Connect(ctx context.Context, id Identity) (Connection, error) {
 	if id.ID == "" || filepath.Base(id.ID) != id.ID || id.ID == ".." || id.ID == "." {
 		return Connection{}, fmt.Errorf("session ID %q is not a single path segment", id.ID)
 	}
-	c := Connection{Identity: id, Surface: Surface(id.Harness), State: Unknown}
+	c := Connection{Identity: id, Surface: surface, State: Unknown}
 	connect(ctx, h, &c)
 	var err error
 	c.Capabilities, err = c.Surface.Capabilities(c.Version)

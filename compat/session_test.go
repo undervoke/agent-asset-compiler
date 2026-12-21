@@ -95,7 +95,7 @@ func TestOpenCodeSession(t *testing.T) {
 
 func TestCodexSession(t *testing.T) {
 	r := codexRig(t)
-	r.connect(identity(t, session.Codex, r, codexTool, func(r *rig) { r.codexExec("OPEN-0") }))
+	r.connect(identity(t, session.CodexDesktop, r, codexTool, func(r *rig) { r.codexExec("OPEN-0") }))
 }
 
 func TestAntigravityACPSession(t *testing.T) {
@@ -106,6 +106,6 @@ func TestAntigravityACPSession(t *testing.T) {
 
 func TestAntigravityInteractiveSession(t *testing.T) {
 	r := agyRig(t)
-	id := identity(t, session.Antigravity, r, agyTool, func(r *rig) { r.terminal("agy", "--no-server", "-i", "OPEN-0") })
+	id := identity(t, session.AntigravityCLI, r, agyTool, func(r *rig) { r.terminal("agy", "--no-server", "-i", "OPEN-0") })
 	connection(t, r, id, r.quit)
 }

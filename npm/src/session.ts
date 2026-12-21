@@ -5,7 +5,7 @@ export type Harness = "opencode" | "antigravity" | "claude-code" | "codex" | "pi
 
 /** One way to reach a harness: an interactive session, or a worker the caller launched. */
 export type Surface =
-  | "opencode" | "antigravity" | "claude-code" | "codex" | "pi"
+  | "opencode" | "antigravity-cli" | "claude-code" | "codex-desktop" | "pi"
   | "cursor-sdk" | "antigravity-acp" | "claude-stream-json" | "pi-rpc";
 
 export interface Identity {

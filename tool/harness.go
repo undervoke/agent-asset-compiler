@@ -262,7 +262,7 @@ func (p *planner) antigravity(r Rule) Result {
 	switch {
 	case r.Effect == Allow && r.Builtin == "write":
 		result.Limits = []string{"it allows reading every file too"}
-	case r.Effect == Ask && p.surface == session.Antigravity:
+	case r.Effect == Ask && p.surface == session.AntigravityCLI:
 		result.Needs = []string{presetAsks}
 	}
 	return result

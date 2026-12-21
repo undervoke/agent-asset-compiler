@@ -305,8 +305,8 @@ func TestAntigravityACPHook(t *testing.T) {
 }
 
 func TestAntigravityInteractiveHook(t *testing.T) {
-	l := launch{session.Antigravity, agyRig, func(r *rig, registration hook.Registration) {
-		r.install(session.Antigravity, registration)
+	l := launch{session.AntigravityCLI, agyRig, func(r *rig, registration hook.Registration) {
+		r.install(session.AntigravityCLI, registration)
 		r.terminal("agy", "--no-server", "-i", "OPEN-0")
 	}, agyTool}
 	t.Run("additions", l.additions)
@@ -343,8 +343,8 @@ func TestOpenCodeHook(t *testing.T) {
 // Codex Desktop runs its threads in the App Server of the same bundled CLI.
 // This starts that CLI directly, so Desktop's own hook trust is not covered.
 func TestCodexHook(t *testing.T) {
-	l := launch{session.Codex, codexRig, func(r *rig, registration hook.Registration) {
-		r.install(session.Codex, registration)
+	l := launch{session.CodexDesktop, codexRig, func(r *rig, registration hook.Registration) {
+		r.install(session.CodexDesktop, registration)
 		r.codexExec("OPEN-0")
 	}, codexTool}
 	t.Run("additions", l.additions)
@@ -354,7 +354,7 @@ func TestCodexHook(t *testing.T) {
 		l.resume(t, func(r *rig, _ hook.Registration, id string) { r.codexExec("AGAIN-1", "resume", id) })
 	})
 	l.start = func(r *rig, registration hook.Registration) {
-		r.install(session.Codex, registration)
+		r.install(session.CodexDesktop, registration)
 		r.codexExec("OPEN-0", "-c", `approval_policy="on-request"`, "-c", `sandbox_mode="read-only"`)
 	}
 	l.tool = func(command string) reply {

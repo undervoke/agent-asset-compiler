@@ -47,7 +47,7 @@ const cases = {
       (await current({ env: { PI_SESSION_ID: "s" } })).session_id, supports(await capabilities("pi"), "inject", "user"), (await piReceiver()) !== "",
       files["SKILL.md"].content, await skillPath("pi", "user", "greet", roots),
       await names("pi", results[0]), (await identify("pi", call))[0].command, (await decide("pi", rules, call)).reason, results[0].hidden,
-      await settingPath("codex", "user", "settings", "x", roots), await hookPath("pi", "user", "x", roots),
+      await settingPath("codex-desktop", "user", "settings", "x", roots), await hookPath("pi", "user", "x", roots),
     ]);
   },
 };

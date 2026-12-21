@@ -93,9 +93,9 @@ func (r *rig) lost(c session.Connection, kind message.Kind, text string, wake me
 // no evidence back.
 func (r *rig) lossy(c session.Connection) session.Connection {
 	switch c.Surface {
-	case session.Antigravity:
+	case session.AntigravityCLI:
 		c.Route.Records = ""
-	case session.Codex:
+	case session.CodexDesktop:
 		script := r.write("lossy", "#!/bin/sh\n"+codex.Executable+` "$@" | { awk '/queuedSubmission/ { exit } { print; fflush() }'; pkill -P $$; }`+"\n")
 		os.Chmod(script, 0o700)
 		c.Route.Executable = script

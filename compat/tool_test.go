@@ -349,7 +349,7 @@ func TestOpenCodeTool(t *testing.T) {
 func TestCodexTool(t *testing.T) {
 	// alpha_tool is only called where alpha-tool is disabled, which frees the name.
 	names := map[string]string{"alpha-tool": "alpha_tool_8ac9d2502aed", "alpha_tool": "alpha_tool", "beta-tool": "beta_tool"}
-	b := workbench{surface: session.Codex, shell: codexTool, look: codexTool("sleep 1"), builtin: "web_search", native: "web_search",
+	b := workbench{surface: session.CodexDesktop, shell: codexTool, look: codexTool("sleep 1"), builtin: "web_search", native: "web_search",
 		rig: codexRig, asking: codexRigAsking, absent: []string{"write", "edit"},
 		start: func(r *rig, _ []string) {
 			r.registerCodex()
@@ -388,7 +388,7 @@ func TestAntigravityACPTool(t *testing.T) {
 }
 
 func TestAntigravityInteractiveTool(t *testing.T) {
-	b := agyBench(session.Antigravity)
+	b := agyBench(session.AntigravityCLI)
 	b.start = func(r *rig, _ []string) {
 		r.registerJSON(".gemini/config/mcp_config.json")
 		r.terminal("agy", "--no-server", "-i", "OPEN-0")

@@ -133,11 +133,11 @@ type adapter struct {
 }
 
 var adapters = map[session.Surface]adapter{
-	session.OpenCode:    {submitOpenCode, recheckOpenCode},
-	session.ClaudeCode:  {submitClaude, recheckClaude},
-	session.Antigravity: {submitAntigravity, recheckAntigravity},
-	session.Codex:       {submitCodex, recheckCodex},
-	session.Pi:          {submitPi, recheckPi},
+	session.OpenCode:       {submitOpenCode, recheckOpenCode},
+	session.ClaudeCode:     {submitClaude, recheckClaude},
+	session.AntigravityCLI: {submitAntigravity, recheckAntigravity},
+	session.CodexDesktop:   {submitCodex, recheckCodex},
+	session.Pi:             {submitPi, recheckPi},
 }
 
 // Inject delivers one message and starts the session when it is idle. An error

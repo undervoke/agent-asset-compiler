@@ -72,7 +72,7 @@ func TestOpenCodeSkill(t *testing.T) {
 }
 
 func TestCodexSkill(t *testing.T) {
-	skills(t, session.Codex, codexRig(t), func(r *rig) { r.codexExec("OPEN-0") })
+	skills(t, session.CodexDesktop, codexRig(t), func(r *rig) { r.codexExec("OPEN-0") })
 }
 
 func TestAntigravityACPSkill(t *testing.T) {
@@ -82,5 +82,5 @@ func TestAntigravityACPSkill(t *testing.T) {
 }
 
 func TestAntigravityInteractiveSkill(t *testing.T) {
-	skills(t, session.Antigravity, agyRig(t), func(r *rig) { r.terminal("agy", "--no-server", "-i", "OPEN-0") })
+	skills(t, session.AntigravityCLI, agyRig(t), func(r *rig) { r.terminal("agy", "--no-server", "-i", "OPEN-0") })
 }

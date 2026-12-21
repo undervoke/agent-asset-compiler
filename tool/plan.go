@@ -316,7 +316,7 @@ func (p *planner) guard(r Rule, native Result) Result {
 		return Result{Limits: append(native.Limits, limits...)}
 	}
 	result := Result{Mechanism: "BeforeTool hook", Blocked: r.Effect == Deny, Needs: []string{"a BeforeTool hook that answers with hook.Guard"}}
-	if r.Effect == Ask && p.surface == session.Antigravity {
+	if r.Effect == Ask && p.surface == session.AntigravityCLI {
 		result.Needs = append(result.Needs, presetAsks)
 	}
 	if r.Command != "" {

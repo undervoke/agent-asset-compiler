@@ -18,9 +18,9 @@ type Surface string
 
 const (
 	OpenCode         Surface = "opencode"
-	Antigravity      Surface = "antigravity"
+	AntigravityCLI   Surface = "antigravity-cli"
 	ClaudeCode       Surface = "claude-code"
-	Codex            Surface = "codex"
+	CodexDesktop     Surface = "codex-desktop"
 	Pi               Surface = "pi"
 	CursorSDK        Surface = "cursor-sdk"
 	AntigravityACP   Surface = "antigravity-acp"
@@ -50,6 +50,17 @@ func (s Surface) Harness() string {
 	for _, known := range surfaces {
 		if known.id == s {
 			return known.harness
+		}
+	}
+	return ""
+}
+
+// interactive returns the surface of the sessions a user opens in a harness, or
+// "" when APK reaches none.
+func interactive(harness string) Surface {
+	for _, known := range surfaces {
+		if known.interactive && known.harness == harness {
+			return known.id
 		}
 	}
 	return ""
