@@ -1,6 +1,6 @@
 # agent-protocol-kit
 
-A Go library that reaches every coding agent through the same contracts, and owns what differs between them. When a harness changes its protocol, only this module changes.
+A Go module and npm package that reach every coding agent through the same contracts, and own what differs between them. When a harness changes its protocol, only this repository changes.
 
 | Package | Contract |
 |---|---|
@@ -27,7 +27,7 @@ Three files run inside a harness, so the caller installs them: `message.PiReceiv
 go test -tags compat ./compat -count=1
 ```
 
-runs every case against the installed harnesses and tmux, each with its own home and a local fake model. The Cursor SDK takes no local model, so its cases are skipped without these variables:
+runs every case against the installed harnesses and tmux, each with its own home and a local fake model. The cases of the npm package are skipped without `npm ci` in `npm`. The Cursor SDK takes no local model, so its cases are skipped without these variables:
 
 - `APK_CURSOR_SDK`, the directory of an installed `@cursor/sdk`, runs the offline cases. They show that the adapter fits the SDK, not what a model sees, so they never set `verified_version`.
 - `APK_CURSOR_LIVE`, a model ID, and `CURSOR_API_KEY` also run the live case, which makes paid calls.
@@ -42,6 +42,25 @@ plan, err := tool.Permit(session.Codex, []tool.Rule{{Target: tool.Target{Builtin
 // Merge plan.Settings and pass plan.Args. If plan.Guard has rules, bind a command that runs:
 err = hook.Serve(session.Codex, os.Stdin, os.Stdout, hook.Guard(session.Codex, plan.Guard, nil))
 ```
+
+## TypeScript and JavaScript
+
+`@undervoke/agent-protocol-kit` has the same functions under `/session`, `/message`, `/skill`, `/hook` and `/tool`. Fields keep the names of the JSON tags, and `error.code` tells the error types apart. It is not published yet; this builds it and the package per platform that carries the Go command it runs:
+
+```sh
+npm ci --prefix npm
+node npm/pack.mjs <version> <out-dir>
+```
+
+```ts
+import { connect } from "@undervoke/agent-protocol-kit/session";
+import { inject } from "@undervoke/agent-protocol-kit/message";
+
+const connection = await connect({ harness: "claude-code", session_id: id });
+const receipt = await inject(connection, { kind: "synthetic", text: "The build finished." });
+```
+
+The Cursor adapter is `/message/cursor`; it takes the agent that the caller created, so the package never loads the SDK. The types in `npm/src` are written by hand: change them together with the Go ones.
 
 ## Skills
 

@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "nodenext",
+    "rootDir": "src",
+    "types": ["node"],
+    "strict": true,
+    "verbatimModuleSyntax": true,
+    "declaration": true
+  },
+  "include": ["src"]
+}

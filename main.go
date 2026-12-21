@@ -1,5 +1,6 @@
 // Command agent-protocol-kit reads one skill.Source as JSON from stdin and
-// writes its skill directory layout for one target as JSON on stdout.
+// writes its skill directory layout for one target as JSON on stdout. With the
+// argument serve it answers the npm package instead.
 package main
 
 import (
@@ -9,11 +10,23 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 
+	"github.com/undervoke/agent-protocol-kit/internal/rpc"
 	"github.com/undervoke/agent-protocol-kit/skill"
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "serve" {
+		// A terminal interrupts this process together with the caller, which
+		// may go on. This one ends when the caller closes stdin.
+		signal.Notify(make(chan os.Signal, 1), os.Interrupt)
+		if err := rpc.Serve(os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "agent-protocol-kit:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	target := flag.String("target", "", "claude-code, opencode, codex, pi, antigravity, or cursor")
 	scope := flag.String("scope", "", "user or project; also resolves the skill directory")
 	var roots skill.Roots

@@ -1,0 +1,118 @@
+/** Names tools the same way on every harness, and converts what to hide, show, allow, ask about or deny. */
+import { call } from "./rpc.js";
+import type { Surface } from "./session.js";
+import type { Roots, Scope } from "./skill.js";
+
+/** A built-in tool, or the tools of an MCP server. */
+export type Target =
+  | {
+      /** A common name, such as `shell` or `web_search`. */
+      builtin: string;
+      /**
+       * Narrows `shell` to commands. In a rule it is a pattern for one simple
+       * command, where `*` matches any text and a final ` *` that is the only
+       * one also matches the command without arguments.
+       */
+      command?: string;
+      server?: never;
+      tool?: never;
+    }
+  | {
+      server: string;
+      /** Missing means every tool of the server. */
+      tool?: string;
+      builtin?: never;
+      command?: never;
+    };
+
+export interface Server {
+  name: string;
+  /** The name the harness registers it under, when that differs. */
+  as?: string;
+  /** What the server offers. A harness that hides tools one by one needs it to show just a few. */
+  tools?: string[];
+}
+
+/** A tool call as a hook or an event stream reports it. */
+export interface Call {
+  name: string;
+  input?: unknown;
+}
+
+/** `deny` wins over `ask`, and `ask` over `allow`. */
+export type Rule = Target & {
+  effect: "allow" | "ask" | "deny";
+  /** Shown to the agent with a denial where the harness can. */
+  reason?: string;
+};
+
+/**
+ * What the model may discover. Showing narrows only the group it names: shown
+ * built-ins hide the other built-ins, and shown tools of a server its others.
+ */
+export interface Exposure {
+  show?: Target[];
+  hide?: Target[];
+}
+
+/** A value for a file or object the caller owns. A list adds to the list already there, and any other value replaces it. */
+export interface Setting {
+  /** A file that `resolve` locates, or the options object of the Cursor SDK. */
+  file: "settings" | "mcp" | "rules" | "agent_options";
+  /** Missing means the whole file. */
+  key?: string[];
+  value: unknown;
+}
+
+/** How a surface can honor the requests. */
+export interface Plan {
+  settings?: Setting[];
+  /** Options to launch a worker with. */
+  args?: string[];
+  /** What only a hook can do: bind a command that answers with `guard` of `hook` and these rules, which need no servers. */
+  guard?: Rule[];
+  results: Result[];
+}
+
+export type Result = Target & {
+  effect: Rule["effect"] | "show" | "hide";
+  reason?: string;
+  /** What makes the harness honor the request. Missing means nothing does, and `limits` tells why. */
+  mechanism?: string;
+  /** The model cannot discover the target. */
+  hidden: boolean;
+  /** A call to the target is refused. */
+  blocked: boolean;
+  /** Conditions the caller has to meet. */
+  needs?: string[];
+  /** What stays without guarantee. */
+  limits?: string[];
+};
+
+/** Returns the names under which calls to the target reach a hook. Empty when the surface has no such tool, or a server needs `tools`. */
+export function names(surface: Surface, target: Target, servers?: Server[]): Promise<string[]> {
+  return call("tool.names", { surface, target, servers });
+}
+
+/** Returns the targets a call may be: several when the harness gives them one name, none when the tool is unknown. */
+export function identify(surface: Surface, toolCall: Call, servers?: Server[]): Promise<Target[]> {
+  return call("tool.identify", { surface, call: toolCall, servers });
+}
+
+/** Returns the strictest rule that covers a call, or null. */
+export function decide(surface: Surface, rules: Rule[], toolCall: Call, servers?: Server[]): Promise<Rule | null> {
+  return call("tool.decide", { surface, rules, call: toolCall, servers });
+}
+
+export function expose(surface: Surface, exposure: Exposure, servers?: Server[]): Promise<Plan> {
+  return call("tool.expose", { surface, exposure, servers });
+}
+
+export function permit(surface: Surface, rules: Rule[], servers?: Server[]): Promise<Plan> {
+  return call("tool.permit", { surface, rules, servers });
+}
+
+/** Returns the path of a `Setting.file`. The name is that of a rules file. */
+export function resolve(surface: Surface, scope: Scope, file: Exclude<Setting["file"], "agent_options">, name: string, roots: Roots): Promise<string> {
+  return call("tool.resolve", { surface, scope, file, name, roots });
+}

@@ -1,0 +1,301 @@
+package rpc
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/undervoke/agent-protocol-kit/hook"
+	"github.com/undervoke/agent-protocol-kit/internal/host"
+	"github.com/undervoke/agent-protocol-kit/message"
+	"github.com/undervoke/agent-protocol-kit/session"
+	"github.com/undervoke/agent-protocol-kit/skill"
+	"github.com/undervoke/agent-protocol-kit/tool"
+)
+
+// ordered methods finish before the next frame is read: the output of a worker
+// has to be observed in order, by a worker that is already open.
+var ordered = map[string]bool{"cancel": true, "worker.open": true, "worker.observe": true, "worker.close": true}
+
+// methods are called by npm/src with the same names. No compiler checks that
+// the two agree, only the npm case of compat.
+var methods = map[string]func(call, json.RawMessage) (any, error){
+	"cancel": method(func(c call, p struct{ ID int }) (any, error) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if cancel := c.running[p.ID]; cancel != nil {
+			cancel()
+		}
+		return nil, nil
+	}),
+
+	"session.current": method(func(_ call, p struct{ Env environment }) (any, error) {
+		return p.Env.host().Current()
+	}),
+	"session.connect": method(func(c call, p struct {
+		Env      environment
+		Identity session.Identity
+	}) (any, error) {
+		return p.Env.host().Connect(c, p.Identity)
+	}),
+	"session.capabilities": method(func(_ call, p struct {
+		Surface session.Surface
+		Version string
+	}) (any, error) {
+		return p.Surface.Capabilities(p.Version)
+	}),
+
+	"message.inject": method(func(c call, p struct {
+		target
+		Message message.Message
+	}) (any, error) {
+		connection, err := p.connect(c)
+		if err != nil {
+			return nil, err
+		}
+		return message.Inject(c, connection, p.Message)
+	}),
+	"message.recheck": method(func(c call, p struct {
+		target
+		Receipt message.Receipt
+	}) (any, error) {
+		connection, err := p.connect(c)
+		if err != nil {
+			return nil, err
+		}
+		return message.Recheck(c, connection, p.Receipt)
+	}),
+	"message.piReceiver": method(func(call, struct{}) (any, error) { return message.PiReceiver, nil }),
+
+	"worker.open": method(func(c call, p struct {
+		Surface      session.Surface
+		Version      string
+		SessionID    string `json:"session_id"`
+		Capabilities session.Capabilities
+	}) (any, error) {
+		worker, err := message.NewWorker(p.Surface, p.Version, p.SessionID, stdin{c})
+		if err != nil {
+			return nil, err
+		}
+		if p.Capabilities != nil {
+			worker.Restrict(p.Capabilities)
+		}
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.workers[c.id] = worker
+		return c.id, nil
+	}),
+	"worker.inject": method(func(c call, p struct {
+		Worker  int
+		Message message.Message
+	}) (any, error) {
+		worker, err := c.worker(p.Worker)
+		if err != nil {
+			return nil, err
+		}
+		return worker.Inject(c, p.Message)
+	}),
+	"worker.recheck": method(func(c call, p struct {
+		Worker  int
+		Receipt message.Receipt
+	}) (any, error) {
+		worker, err := c.worker(p.Worker)
+		if err != nil {
+			return nil, err
+		}
+		return worker.Recheck(p.Receipt), nil
+	}),
+	"worker.observe": method(func(c call, p struct {
+		Worker int
+		Line   string
+	}) (any, error) {
+		worker, err := c.worker(p.Worker)
+		if err != nil {
+			return nil, err
+		}
+		worker.Observe([]byte(p.Line))
+		return nil, nil
+	}),
+	"worker.close": method(func(c call, p struct{ Worker int }) (any, error) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		delete(c.workers, p.Worker)
+		return nil, nil
+	}),
+
+	"skill.compile": method(func(_ call, p struct {
+		Target string
+		Source skill.Source
+	}) (any, error) {
+		result, err := skill.Compile(p.Target, p.Source)
+		return map[string]any{"preamble": result.Preamble, "body": result.Body, "files": result.Files()}, err
+	}),
+	"skill.resolve": method(func(_ call, p struct {
+		Target, Scope, ID string
+		Roots             skill.Roots
+	}) (any, error) {
+		return skill.Resolve(p.Target, p.Scope, p.ID, p.Roots)
+	}),
+
+	"hook.bind": method(func(_ call, p struct {
+		Surface session.Surface
+		Binding hook.Binding
+	}) (any, error) {
+		return hook.Bind(p.Surface, p.Binding)
+	}),
+	"hook.resolve": method(func(_ call, p struct {
+		Surface     session.Surface
+		Scope, Name string
+		Roots       host.Roots
+	}) (any, error) {
+		return hook.Resolve(p.Surface, p.Scope, p.Name, p.Roots)
+	}),
+	"hook.serve": method(func(c call, p struct {
+		Surface session.Surface
+		Input   string
+	}) (any, error) {
+		var output strings.Builder
+		err := hook.Serve(p.Surface, strings.NewReader(p.Input), &output, func(event hook.Event) (reply hook.Reply, err error) {
+			err = c.ask(c.id, event, &reply)
+			return reply, err
+		})
+		return output.String(), err
+	}),
+	"hook.guard": method(func(_ call, p struct {
+		Surface session.Surface
+		Rules   []tool.Rule
+		Servers []tool.Server
+		Event   hook.Event
+	}) (any, error) {
+		return hook.Guard(p.Surface, p.Rules, p.Servers)(p.Event)
+	}),
+
+	"tool.names": method(func(_ call, p struct {
+		Surface session.Surface
+		Target  tool.Target
+		Servers []tool.Server
+	}) (any, error) {
+		return list(tool.Names(p.Surface, p.Target, p.Servers)), nil
+	}),
+	"tool.identify": method(func(_ call, p struct {
+		Surface session.Surface
+		Call    tool.Call
+		Servers []tool.Server
+	}) (any, error) {
+		return list(tool.Identify(p.Surface, p.Call, p.Servers)), nil
+	}),
+	"tool.decide": method(func(_ call, p struct {
+		Surface session.Surface
+		Rules   []tool.Rule
+		Call    tool.Call
+		Servers []tool.Server
+	}) (any, error) {
+		if rule, found := tool.Decide(p.Surface, p.Rules, p.Call, p.Servers); found {
+			return rule, nil
+		}
+		return nil, nil
+	}),
+	"tool.expose": method(func(_ call, p struct {
+		Surface  session.Surface
+		Exposure tool.Exposure
+		Servers  []tool.Server
+	}) (any, error) {
+		return plan(tool.Expose(p.Surface, p.Exposure, p.Servers))
+	}),
+	"tool.permit": method(func(_ call, p struct {
+		Surface session.Surface
+		Rules   []tool.Rule
+		Servers []tool.Server
+	}) (any, error) {
+		return plan(tool.Permit(p.Surface, p.Rules, p.Servers))
+	}),
+	"tool.resolve": method(func(_ call, p struct {
+		Surface           session.Surface
+		Scope, File, Name string
+		Roots             host.Roots
+	}) (any, error) {
+		return tool.Resolve(p.Surface, p.Scope, p.File, p.Name, p.Roots)
+	}),
+}
+
+func method[P any](run func(call, P) (any, error)) func(call, json.RawMessage) (any, error) {
+	return func(c call, raw json.RawMessage) (any, error) {
+		var params P
+		if err := decode(raw, &params); err != nil {
+			return nil, err
+		}
+		return run(c, params)
+	}
+}
+
+// decode rejects unknown fields: a rule whose "tool" is misspelled would
+// otherwise apply to the whole server. Delete when JavaScript callers, which
+// nothing type-checks, are no longer supported.
+func decode(raw json.RawMessage, into any) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(into)
+}
+
+// environment is that of the calling process, which can change after it
+// started this one.
+type environment map[string]string
+
+func (e environment) host() session.Host {
+	return session.Host{Getenv: func(name string) string { return e[name] }}
+}
+
+// target is a connection as the caller holds it: without its route, which is
+// never encoded, so each use finds the route again.
+type target struct {
+	Env        environment
+	Connection session.Connection
+}
+
+func (t target) connect(c call) (session.Connection, error) {
+	connection, err := t.Env.host().Connect(c, t.Connection.Identity)
+	if t.Connection.Capabilities != nil {
+		connection.Capabilities = t.Connection.Capabilities
+	}
+	return connection, err
+}
+
+func (s *server) worker(id int) (*message.Worker, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if worker := s.workers[id]; worker != nil {
+		return worker, nil
+	}
+	return nil, fmt.Errorf("no open worker %d", id)
+}
+
+// stdin is the stdin of a worker, which its owner writes to. Unlike a Writer,
+// a Node stream does not count what it wrote before it failed.
+type stdin struct{ call }
+
+func (s stdin) Write(line []byte) (int, error) {
+	var answer struct {
+		Failed string
+		Begun  bool // some of the line may have been written
+	}
+	err := s.ask(s.id, string(line), &answer)
+	switch {
+	case err != nil:
+		return 0, err
+	case answer.Failed == "":
+		return len(line), nil
+	case answer.Begun:
+		return 1, errors.New(answer.Failed)
+	}
+	return 0, errors.New(answer.Failed)
+}
+
+// list and plan return empty lists as such, which would become null.
+func list[T any](items []T) []T { return append([]T{}, items...) }
+
+func plan(p tool.Plan, err error) (any, error) {
+	p.Results = list(p.Results)
+	return p, err
+}
