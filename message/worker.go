@@ -22,7 +22,7 @@ type Worker struct {
 	supports session.Capabilities
 	protocol workerProtocol
 
-	writing sync.Mutex // keeps the order of pending that of stdin
+	writing chan struct{} // full while a message is written, which keeps the order of pending that of stdin
 	mu      sync.Mutex
 	pending []*pending          // submitted messages the worker may still report on
 	left    map[string]*pending // messages whose Inject returned before their fate was known
@@ -30,8 +30,11 @@ type Worker struct {
 
 type pending struct {
 	receipt *Receipt
-	decided chan struct{} // closed once the receipt is no longer unconfirmed
-	alone   bool          // it was written while no other message was pending
+	settle  func()        // ends the wait of Inject, which has nothing more to wait for
+	settled chan struct{} // closed by settle
+	unsent  error         // why nothing of the message was written
+	first   bool          // no other message was pending before it
+	written bool
 }
 
 // workerProtocol frames a message for one worker and reads evidence from its
@@ -55,7 +58,8 @@ func NewWorker(surface session.Surface, version, sessionID string, stdin io.Writ
 		return nil, fmt.Errorf("%q is not a worker driven through standard streams", surface)
 	}
 	supports, err := surface.Capabilities(version)
-	return &Worker{surface: surface, id: sessionID, stdin: stdin, supports: supports, protocol: protocol, left: map[string]*pending{}}, err
+	return &Worker{surface: surface, id: sessionID, stdin: stdin, supports: supports, protocol: protocol,
+		writing: make(chan struct{}, 1), left: map[string]*pending{}}, err
 }
 
 // Restrict replaces the capabilities Inject chooses from.
@@ -64,55 +68,84 @@ func (w *Worker) Restrict(supports session.Capabilities) { w.supports = supports
 // Inject writes one message and waits until the worker's output settles its
 // fate or ctx ends, which leaves the outcome unknown until Recheck. An ACP
 // worker reports on a message sent during a turn only when that turn ends.
+//
+// Nothing is written once ctx has ended, which is then the error. A write that
+// has begun cannot be taken back: stdin may finish it after ctx ended and
+// Inject returned, and later messages wait for that.
 func (w *Worker) Inject(ctx context.Context, m Message) (Receipt, error) {
 	r, err := prepare(w.surface, w.supports, m)
 	if err != nil {
 		return Receipt{}, err
 	}
 	r.NativeID = r.MessageID
-	p := &pending{receipt: &r, decided: make(chan struct{})}
-	if err := w.write(p); err != nil {
+	frame, err := json.Marshal(w.protocol.frame(w, &r))
+	if err != nil {
 		return Receipt{}, err
 	}
+	if err := w.turn(ctx); err != nil {
+		return Receipt{}, err
+	}
+	p := w.submit(&r)
+	go w.write(p, append(frame, '\n'))
 	select {
-	case <-p.decided:
+	case <-p.settled:
 	case <-ctx.Done():
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if p.unsent != nil {
+		return Receipt{}, p.unsent
+	}
 	if r.Outcome == Unconfirmed {
 		w.left[r.MessageID] = p
 	}
 	return r.woken(w.supports), nil
 }
 
-// write submits the message. An error means that no byte of it was sent.
-func (w *Worker) write(p *pending) error {
-	w.writing.Lock()
-	defer w.writing.Unlock()
-	frame, err := json.Marshal(w.protocol.frame(w, p.receipt))
-	if err != nil {
-		return err
+// turn waits until no other message is being written.
+func (w *Worker) turn(ctx context.Context) error {
+	select {
+	case w.writing <- struct{}{}:
+		if ctx.Err() == nil {
+			return nil
+		}
+		<-w.writing
+	case <-ctx.Done():
 	}
-	w.mu.Lock()
-	alone := len(w.pending) == 0
-	w.pending = append(w.pending, p)
-	p.receipt.Submitted = true
-	p.receipt.Evidence = "written to stdin; no evidence in the output yet"
-	w.mu.Unlock()
-	n, err := w.stdin.Write(append(frame, '\n'))
+	return context.Cause(ctx)
+}
+
+// submit expects evidence of the message, which can come before its write
+// returns.
+func (w *Worker) submit(r *Receipt) *pending {
+	p := &pending{receipt: r, settled: make(chan struct{})}
+	p.settle = sync.OnceFunc(func() { close(p.settled) })
+	r.Submitted, r.Evidence = true, "handed to stdin, which has not taken it whole"
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	p.first = len(w.pending) == 0
+	w.pending = append(w.pending, p)
+	return p
+}
+
+// write hands the message to stdin. When stdin breaks partway, the worker may
+// still have read enough of it, so only later output can tell.
+func (w *Worker) write(p *pending, frame []byte) {
+	n, err := w.stdin.Write(frame)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	<-w.writing
 	switch {
 	case err == nil:
-		p.alone = alone
+		p.written = true
+		p.note("written to stdin; no evidence in the output yet")
+		return
 	case n == 0:
+		p.unsent, p.receipt.Submitted = err, false
 		w.forget(p)
-		return err
-	default:
-		p.receipt.Evidence = err.Error()
 	}
-	return nil
+	p.note(err.Error())
+	p.settle()
 }
 
 // Recheck returns what the output has said since Inject left a receipt
@@ -137,13 +170,18 @@ func (w *Worker) Observe(line []byte) {
 	w.protocol.observe(w, line)
 }
 
-// decide settles a pending message once.
+// decide sets the outcome of a message once.
 func (p *pending) decide(outcome Outcome, evidence string) {
-	select {
-	case <-p.decided:
-	default:
+	if p.receipt.Outcome == Unconfirmed {
 		p.receipt.set(outcome, evidence)
-		close(p.decided)
+	}
+	p.settle()
+}
+
+// note says why the outcome is not known yet.
+func (p *pending) note(evidence string) {
+	if p.receipt.Outcome == Unconfirmed {
+		p.receipt.Evidence = evidence
 	}
 }
 
@@ -268,7 +306,7 @@ func observeACP(w *Worker, line []byte) {
 // and has no other prompt since. Otherwise they may belong to the turn that
 // the prompt was sent into, and only the prompt's own response settles it.
 func (w *Worker) working(update string) {
-	if len(w.pending) != 1 || !w.pending[0].alone {
+	if len(w.pending) != 1 || !w.pending[0].first || !w.pending[0].written {
 		return
 	}
 	switch update {

@@ -151,6 +151,9 @@ func Inject(ctx context.Context, c session.Connection, m Message) (Receipt, erro
 	if c.State != session.Connectable {
 		return Receipt{}, fmt.Errorf("%w: %s %s is %s: %s", ErrNotConnectable, c.Harness, c.ID, c.State, c.Reason)
 	}
+	if ctx.Err() != nil {
+		return Receipt{}, context.Cause(ctx)
+	}
 	if err := adapters[c.Surface].submit(ctx, c, &r); err != nil {
 		return Receipt{}, err
 	}
