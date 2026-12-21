@@ -118,7 +118,7 @@ func identify(harness string, call Call, servers []Server, rules []Rule) (target
 		}
 		target := Target{Builtin: n.builtin}
 		if n.builtin == "shell" {
-			target.Command = commandLine(call.Input)
+			target.Command = commandLine(harness, call.Input)
 		}
 		targets = append(targets, target)
 	}
@@ -128,13 +128,30 @@ func identify(harness string, call Call, servers []Server, rules []Rule) (target
 	return identifyMCP(harness, call, servers, rules)
 }
 
-// commandLine reads the shell line, which each harness passes under its own key.
-func commandLine(input json.RawMessage) string {
-	var args struct {
-		Command     string `json:"command"`
-		Cmd         string `json:"cmd"`
-		CommandLine string `json:"CommandLine"`
+// commandKeys are where the harnesses put the shell line, when not in "command"
+// alone.
+var commandKeys = map[string][]string{"antigravity": {"CommandLine"}, "codex": {"command", "cmd"}}
+
+// commandLine reads the shell line that a harness runs.
+func commandLine(harness string, input json.RawMessage) string {
+	keys := commandKeys[harness]
+	if keys == nil {
+		keys = []string{"command"}
 	}
-	json.Unmarshal(input, &args)
-	return cmp.Or(args.Command, args.Cmd, args.CommandLine)
+	for _, key := range keys {
+		if line := argument(input, key); line != "" {
+			return line
+		}
+	}
+	return ""
+}
+
+// argument reads one argument of a call by its exact name. A struct would also
+// take "Command" for "command", which Pi ignores, and so let an agent show one
+// line to a rule and run another.
+func argument(input json.RawMessage, name string) (value string) {
+	var arguments map[string]json.RawMessage
+	json.Unmarshal(input, &arguments)
+	json.Unmarshal(arguments[name], &value)
+	return value
 }

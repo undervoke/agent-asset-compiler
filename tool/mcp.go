@@ -5,7 +5,6 @@ import (
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"hash"
 	"regexp"
 	"slices"
@@ -84,9 +83,7 @@ const wrapper = "call_mcp_tool"
 // which the servers and the rules supply.
 func identifyMCP(harness string, call Call, servers []Server, rules []Rule) (targets []Target) {
 	if harness == "antigravity" && call.Name == wrapper {
-		var input struct{ ServerName, ToolName string }
-		json.Unmarshal(call.Input, &input)
-		return []Target{{Server: input.ServerName, Tool: input.ToolName}}
+		return []Target{{Server: argument(call.Input, "ServerName"), Tool: argument(call.Input, "ToolName")}}
 	}
 	style := mcpStyles[harness]
 	known := slices.Clone(servers)
