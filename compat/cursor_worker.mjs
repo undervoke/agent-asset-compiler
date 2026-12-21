@@ -1,33 +1,27 @@
-// Runs one agent of the Cursor SDK: node cursor_worker.mjs <sdk> <adapter>
-// <agent options>. Each input line is a message for the adapter or
-// {"cancel":true}. Without CURSOR_BACKEND_URL it talks to Cursor.
+import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { createInterface } from "node:readline";
 
-const [sdk, adapter, options] = process.argv.slice(2);
-if (process.env.CURSOR_BACKEND_URL === "offline") process.env.CURSOR_BACKEND_URL = await silentBackend();
-const { Agent } = await import(`${sdk}/dist/esm/index.js`);
-const { inject } = await import(adapter);
-const print = (value) => console.log(JSON.stringify(value));
+const [sdk, adapter, action, options] = process.argv.slice(2);
+// The SDK also logs to stdout.
+const result = await run().catch((error) => ({ error: error.message }));
+writeFileSync("../cursor.json", JSON.stringify(result));
 
-const agent = await Agent.create(JSON.parse(options)).catch((error) => {
-  print({ refused: error.message });
-  process.exit();
-});
-print({ agent: agent.agentId });
-let run;
-for await (const line of createInterface({ input: process.stdin })) {
-  const message = JSON.parse(line);
-  if (message.cancel) await run.cancel();
-  else inject(agent, run, message).then(report, (error) => print({ refused: error.message }));
-}
-
-function report({ receipt, next }) {
-  if (next) {
-    run = next;
-    next.wait().then(({ result }) => print({ ended: next.id, result }));
+async function run() {
+  process.env.CURSOR_BACKEND_URL = await silentBackend();
+  const { Agent, Cursor } = await import(`${sdk}/dist/esm/index.js`);
+  const settings = JSON.parse(options);
+  if (action === "catalog") {
+    const { fromCursor } = await import("@undervoke/agent-protocol-kit/model");
+    const [model] = await fromCursor(await Cursor.models.list());
+    settings.model = { id: model.id };
   }
-  print({ receipt });
+  const agent = await Agent.create({ model: { id: "offline" }, ...settings });
+  if (action !== "inject") return { agent: agent.agentId, model: settings.model?.id };
+  const { inject } = await import(adapter);
+  const { receipt, next } = await inject(agent, undefined, { kind: "user", text: "OPEN-0" });
+  await next.cancel();
+  await next.wait();
+  return { agent: agent.agentId, receipt, run: next.id };
 }
 
 // silentBackend answers what the SDK asks before a run and never the run

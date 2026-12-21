@@ -18,10 +18,8 @@ func piRig(t *testing.T) *rig {
 	return r
 }
 
-func piBlock(r *rig) reply { return piTool(r.blocker()) }
-
 func piRPC(r *rig, args ...string) *message.Worker {
-	return r.worker(session.PiRPC, "", "pi", append([]string{"--mode", "rpc"}, args...)...)
+	return r.worker(session.PiRPC, "pi", append([]string{"--mode", "rpc"}, args...)...)
 }
 
 func piTool(command string) reply {

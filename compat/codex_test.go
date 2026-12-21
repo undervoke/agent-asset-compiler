@@ -4,25 +4,19 @@ package compat
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/undervoke/agent-protocol-kit/internal/codex"
-	"github.com/undervoke/agent-protocol-kit/session"
 )
 
-func codexRig(t *testing.T) *rig { return codexRigWith(t, "never", "danger-full-access") }
-
-// codexRigAsking keeps commands in a read-only sandbox, so one that writes
-// needs permission.
-func codexRigAsking(t *testing.T) *rig { return codexRigWith(t, "on-request", "read-only") }
-
-func codexRigWith(t *testing.T, approval, sandbox string) *rig {
+func codexRig(t *testing.T) *rig {
 	m := newModel(t)
 	r := newRig(t, m)
 	r.toml(".codex/config.toml", "fake", "model")
 	r.toml(".codex/config.toml", "fake", "model_provider")
-	r.toml(".codex/config.toml", approval, "approval_policy")
-	r.toml(".codex/config.toml", sandbox, "sandbox_mode")
+	r.toml(".codex/config.toml", "never", "approval_policy")
+	r.toml(".codex/config.toml", "danger-full-access", "sandbox_mode")
 	r.toml(".codex/config.toml", "fake", "model_providers", "fake", "name")
 	r.toml(".codex/config.toml", m.URL+"/v1", "model_providers", "fake", "base_url")
 	r.toml(".codex/config.toml", "responses", "model_providers", "fake", "wire_api")
@@ -38,37 +32,67 @@ func codexTool(command string) reply {
 }
 
 // codexExec runs one turn without the interactive hook review.
-func (r *rig) codexExec(prompt string, args ...string) {
+func (r *rig) codexExec() {
 	r.t.Helper()
-	cmd := r.command(codex.Executable, append([]string{"exec", "--skip-git-repo-check", "--dangerously-bypass-hook-trust"}, append(args, prompt)...)...)
-	if output, err := cmd.CombinedOutput(); err != nil || r.t.Failed() {
+	cmd := r.command(codex.Executable, "exec", "--skip-git-repo-check", "--dangerously-bypass-hook-trust", "OPEN-0")
+	if output, err := cmd.CombinedOutput(); err != nil {
 		r.t.Fatalf("codex exec: %v\n%s", err, output)
 	}
 }
 
-// startCodex stores one finished thread.
-func startCodex(r *rig) session.Identity {
-	t := r.t
+// trustCodexHooks accepts the installed hooks as a user does in Codex Desktop.
+func (r *rig) trustCodexHooks() {
 	client, err := codex.Start(context.Background(), codex.Executable, r.vars)
 	if err != nil {
-		t.Fatal(err)
+		r.t.Fatal(err)
 	}
 	defer client.Close()
-	var started struct{ Thread struct{ ID string } }
-	if err := client.Call("thread/start", map[string]any{"cwd": r.work}, &started); err != nil {
-		t.Fatal(err)
+	var listed struct {
+		Data []struct {
+			Hooks []struct{ Key, CurrentHash string }
+		}
 	}
-	var turn struct{}
-	if err := client.Call("turn/start", map[string]any{"threadId": started.Thread.ID,
-		"input": []any{map[string]any{"type": "text", "text": "OPEN-0", "text_elements": []any{}}}}, &turn); err != nil {
-		t.Fatal(err)
+	if err := client.Call("hooks/list", map[string]any{"cwds": []string{r.work}}, &listed); err != nil {
+		r.t.Fatal(err)
 	}
-	r.m.call(0)
-	// An App Server that ends during a turn interrupts it, and the thread then
-	// keeps its queue until the user goes on.
-	r.wait("the turn to finish", func() bool {
-		var turns struct{ Data []struct{ Status string } }
-		return client.Call("thread/turns/list", map[string]any{"threadId": started.Thread.ID}, &turns) == nil && len(turns.Data) > 0 && turns.Data[0].Status == "completed"
-	})
-	return session.Identity{Harness: "codex", ID: started.Thread.ID}
+	for _, hook := range listed.Data[0].Hooks {
+		r.toml(".codex/config.toml", hook.CurrentHash, "hooks", "state", hook.Key, "trusted_hash")
+	}
+}
+
+// codexServer starts a turn on the bundled App Server and returns a way to
+// approve a pending command without guessing when a terminal prompt appears.
+func (r *rig) codexServer(thread map[string]any) func() {
+	opened := make(chan string, 1)
+	approval := make(chan json.RawMessage, 1)
+	stdin := r.stream(func(line []byte) {
+		var frame struct {
+			ID     json.RawMessage
+			Method string
+			Result struct{ Thread struct{ ID string } }
+		}
+		json.Unmarshal(line, &frame)
+		if frame.Method == "item/commandExecution/requestApproval" {
+			approval <- frame.ID
+		}
+		if frame.Result.Thread.ID != "" {
+			opened <- frame.Result.Thread.ID
+		}
+	}, codex.Executable, "app-server", "--listen", "stdio://")
+	send := func(frame map[string]any) { json.NewEncoder(stdin).Encode(frame) }
+	thread["cwd"] = r.work
+	send(map[string]any{"id": 1, "method": "initialize", "params": map[string]any{"clientInfo": map[string]string{"name": "agent-protocol-kit", "version": "1"},
+		"capabilities": map[string]bool{"experimentalApi": true}}})
+	send(map[string]any{"method": "initialized"})
+	send(map[string]any{"id": 2, "method": "thread/start", "params": thread})
+	send(map[string]any{"id": 3, "method": "turn/start", "params": map[string]any{"threadId": <-opened,
+		"input": []any{map[string]any{"type": "text", "text": "OPEN-0", "text_elements": []any{}}}}})
+	return func() {
+		r.wait("the command approval", func() bool { return len(approval) > 0 || r.m.count() > 1 })
+		if len(approval) == 0 || r.exists("work/asked") {
+			r.t.Fatal("the call did not wait for approval")
+		}
+		r.asked.Add(1)
+		send(map[string]any{"id": <-approval, "result": map[string]string{"decision": "accept"}})
+	}
 }

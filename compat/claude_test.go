@@ -21,13 +21,11 @@ func claudeRig(t *testing.T) *rig {
 	return r
 }
 
-func claudeBlock(r *rig) reply { return claudeTool(r.blocker()) }
-
 func claudeTool(command string) reply {
 	return reply{Tool: "Bash", Args: map[string]any{"command": command, "description": "run"}}
 }
 
 func claudeStream(r *rig, args ...string) *message.Worker {
-	return r.worker(session.ClaudeStreamJSON, "", "claude",
+	return r.worker(session.ClaudeStreamJSON, "claude",
 		append([]string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"}, args...)...)
 }

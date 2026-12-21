@@ -4,15 +4,18 @@ package compat
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/undervoke/agent-protocol-kit/hook"
-	"github.com/undervoke/agent-protocol-kit/internal/host"
 	"github.com/undervoke/agent-protocol-kit/session"
+	"github.com/undervoke/agent-protocol-kit/tool"
 )
 
 // modes are what harnesses run this binary as: <binary> <mode> <directory>
@@ -30,8 +33,7 @@ func TestMain(m *testing.M) {
 	}
 }
 
-// answer logs each event and replies from replies.json. It continues a turn
-// only once.
+// answer logs one real hook event and adds context to a single turn.
 func answer(dir string, surface session.Surface) error {
 	return hook.Serve(surface, os.Stdin, os.Stdout, func(event hook.Event) (hook.Reply, error) {
 		// Elsewhere "go tool" finds no module and the hook silently does nothing,
@@ -45,15 +47,23 @@ func answer(dir string, surface session.Surface) error {
 			return hook.Reply{}, err
 		}
 		defer log.Close()
-		json.NewEncoder(log).Encode(event)
-		replies := map[hook.Name]hook.Reply{}
-		if err := readJSON(filepath.Join(dir, "replies.json"), &replies); err != nil {
+		if err := json.NewEncoder(log).Encode(event); err != nil {
 			return hook.Reply{}, err
 		}
-		if event.Name == hook.Stop && event.Continued {
-			return hook.Reply{}, nil
+		if surface == session.CursorSDK {
+			return hook.Reply{}, nil // the offline run ends by cancellation
 		}
-		return replies[event.Name], nil
+		switch event.Name {
+		case hook.SessionStart:
+			return hook.Reply{Context: "START-CONTEXT"}, nil
+		case hook.AfterTool:
+			return hook.Reply{Context: "AFTER-CONTEXT"}, nil
+		case hook.Stop:
+			if !event.Continued {
+				return hook.Reply{Continue: "KEEP-GOING"}, nil
+			}
+		}
+		return hook.Reply{}, nil
 	})
 }
 
@@ -72,343 +82,152 @@ func (r *rig) events() map[hook.Name][]hook.Event {
 	return seen
 }
 
-// bind registers the answering command with the given replies.
-func (r *rig) bind(surface session.Surface, replies map[hook.Name]hook.Reply) hook.Registration {
+// install merges the binding into the same files a consumer would use.
+func (r *rig) install(surface session.Surface, scope, command string, events ...hook.Name) hook.Binding {
 	r.t.Helper()
-	r.writeJSON("replies.json", replies)
-	return r.register(surface, hook.Binding{Command: []string{os.Args[0], "answer", r.home, string(surface)},
-		Events: []hook.Name{hook.BeforeTool, hook.AfterTool, hook.SessionStart, hook.Stop}})
-}
-
-func (r *rig) register(surface session.Surface, b hook.Binding) hook.Registration {
-	r.t.Helper()
-	b.Name = "apk-compat"
-	registration, err := hook.Bind(surface, b)
+	binding := hook.Binding{Name: "apk-compat", Command: []string{os.Args[0], command, r.home, string(surface)}, Events: events}
+	registration, err := hook.Bind(surface, binding)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	return registration
-}
-
-// install writes the registration where the harness reads it, merging a shared
-// file as an installer would.
-func (r *rig) install(surface session.Surface, registration hook.Registration) {
-	r.t.Helper()
-	path, err := hook.Resolve(surface, r.scope, "apk-compat", host.Roots{Home: r.home, Project: r.work})
+	path, err := hook.Resolve(surface, scope, binding.Name, hook.Roots{Home: r.home, Project: r.work})
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	name, _ := filepath.Rel(r.home, path)
 	if !registration.Shared {
 		r.write(name, registration.Content)
-		return
+		return binding
 	}
 	merged := map[string]any{}
 	readJSON(path, &merged)
 	json.Unmarshal([]byte(registration.Content), &merged)
 	r.writeJSON(name, merged)
+	return binding
 }
 
-// launch starts a session of a surface with the hook loaded and OPEN-0 sent.
-type launch struct {
-	surface session.Surface
-	rig     func(*testing.T) *rig
-	start   func(*rig, hook.Registration)
-	tool    func(command string) reply
+// A renamed event can leave an installed hook reported ready but silent.
+// A lost result field hides output from the hook even if the model sees it.
+// Retire with project binding support, and the readiness check with hook.Check.
+func (r *rig) lifecycle(surface session.Surface, call func(string) reply, start func()) {
+	r.t.Helper()
+	r.write("work/marker", "TOOL-OUT\n")
+	r.m.script = []reply{call("cat marker"), {Text: "one"}, {Text: "two"}}
+	binding := r.install(surface, "project", "answer", hook.BeforeTool, hook.AfterTool, hook.SessionStart, hook.Stop)
+	start()
+	r.wait("the continued turn to stop", func() bool { return len(r.events()[hook.Stop]) >= 2 })
+	seen := r.events()
+	list, err := hook.Check(context.Background(), surface, "project", binding, hook.Roots{Home: r.home, Project: r.work}, r.work)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.observed(list, seen, hook.BeforeTool)
+	r.observed(list, seen, hook.AfterTool)
+	r.observed(list, seen, hook.SessionStart)
+	r.observed(list, seen, hook.Stop)
+	if result := seen[hook.AfterTool][0].Result; !strings.Contains(string(result), "TOOL-OUT") {
+		r.t.Errorf("the hook lost the tool output: %s", result)
+	}
+	if !r.m.has(0, "START-CONTEXT") || !r.m.has(1, "TOOL-OUT") || !r.m.has(1, "AFTER-CONTEXT") {
+		r.t.Error("the model lost session context, tool output or the hook addition")
+	}
+	if !r.m.has(2, "KEEP-GOING") || !seen[hook.Stop][1].Continued {
+		r.t.Error("the follow-up was not delivered as a continuation")
+	}
+	r.identified(surface, seen[hook.BeforeTool][0])
 }
 
-// project checks that the project-scope location is read too.
-func (l launch) project(t *testing.T) {
-	r := l.rig(t)
-	r.scope = "project"
-	l.start(r, r.bind(l.surface, nil))
-	r.wait("a stop event", func() bool { return len(r.events()[hook.Stop]) > 0 })
-}
-
-// additions checks observation, added context, and one continuation.
-func (l launch) additions(t *testing.T) {
-	r := l.rig(t)
-	r.m.script = []reply{l.tool("echo TOOL-OUT"), {Text: "one"}, {Text: "two"}}
-	l.start(r, r.bind(l.surface, map[hook.Name]hook.Reply{
-		hook.SessionStart: {Context: "START-CONTEXT"}, hook.AfterTool: {Context: "AFTER-CONTEXT"}, hook.Stop: {Continue: "KEEP-GOING"}}))
-	r.m.call(2)
-	r.wait("the second stop", func() bool { return len(r.events()[hook.Stop]) == 2 })
-	events := r.events()
-	log, _ := os.ReadFile(filepath.Join(r.home, "events.jsonl"))
-	t.Logf("events:\n%s", log)
-	t.Log("start:", r.m.around(0, "START-CONTEXT"))
-	t.Log("after:", r.m.around(1, "AFTER-CONTEXT"))
-	t.Log("stop:", r.m.around(2, "KEEP-GOING"))
-	if !r.m.has(0, "START-CONTEXT") {
-		t.Error("the session start context missed the first request")
-	}
-	if !r.m.has(1, "AFTER-CONTEXT") || !r.m.has(1, "TOOL-OUT") {
-		t.Error("the tool result lost its output or the added context")
-	}
-	if !r.m.has(2, "KEEP-GOING") {
-		t.Error("the turn did not continue with the input")
-	}
-	if events[hook.Stop][0].Continued || !events[hook.Stop][1].Continued {
-		t.Error("the second stop does not know the turn was continued")
-	}
-	for _, seen := range events {
-		if seen[0].ID == "" || seen[0].Harness != l.surface.Harness() || seen[0].CWD != r.work {
-			t.Errorf("identity or directory: %+v", seen[0])
-		}
-	}
-	if len(events) != 4 || events[hook.BeforeTool][0].Tool.Name == "" || len(events[hook.AfterTool][0].Result) == 0 {
-		t.Errorf("events: %+v", events)
+func (r *rig) observed(list []hook.Readiness, seen map[hook.Name][]hook.Event, name hook.Name) {
+	r.t.Helper()
+	if len(seen[name]) == 0 || !slices.ContainsFunc(list, func(v hook.Readiness) bool { return v.Event == name && v.State == hook.Ready }) {
+		r.t.Fatalf("%s: readiness %+v, events %+v", name, list, seen[name])
 	}
 }
 
-// deny checks that a denial stops the call and tells the agent why, and that
-// one that does not say why stops it too.
-func (l launch) deny(t *testing.T) {
-	for _, reason := range []string{"DENY-WHY", " "} {
-		r := l.rig(t)
-		r.m.script = []reply{l.tool("touch " + r.home + "/ran"), {Text: "one"}}
-		l.start(r, r.bind(l.surface, map[hook.Name]hook.Reply{hook.BeforeTool: {Decision: hook.Deny, Reason: reason}}))
-		if !r.m.has(1, reason) || r.exists("ran") {
-			t.Errorf("ran: %v, reason: %s", r.exists("ran"), r.m.around(1, reason))
-		}
+// A stale shell alias or input key points a consumer's rule at the wrong
+// command. Delete with shell identification on this harness.
+func (r *rig) identified(surface session.Surface, event hook.Event) {
+	r.t.Helper()
+	want := tool.Target{Builtin: "shell", Command: "cat marker"}
+	if event.Tool == nil || !slices.Contains(tool.Names(surface, want, nil), event.Tool.Name) {
+		r.t.Fatalf("unrecognized shell event: %+v", event)
+	}
+	if got := tool.Identify(surface, event.Tool.Call, nil); !slices.Equal(got, []tool.Target{want}) {
+		r.t.Errorf("identified %s as %+v", event.Tool.Name, got)
 	}
 }
 
-func claudeRigAsking(t *testing.T) *rig {
-	r := claudeRig(t)
-	r.writeJSON(".claude/settings.json", map[string]any{"permissions": map[string]any{"defaultMode": "default"}})
-	return r
+// Checking only the first command, or losing the fallback reason on Codex
+// Desktop, lets touch write to disk. Delete with BeforeTool denial support.
+func (r *rig) deny(surface session.Surface, call func(string) reply, reason string) {
+	r.m.script = []reply{call("cd . && touch denied")}
+	r.guard(surface, []tool.Rule{{Target: tool.Target{Builtin: "shell", Command: "touch *"}, Effect: tool.Deny, Reason: reason}})
 }
 
-func startClaudeStream(r *rig, registration hook.Registration) {
-	w := claudeStream(r, registration.Flag, r.write("hook.json", registration.Content))
-	worker(r, session.ClaudeStreamJSON, w)("next_action", "user", "OPEN-0")
-}
-
-func TestClaudeStreamHook(t *testing.T) {
-	l := launch{session.ClaudeStreamJSON, claudeRig, startClaudeStream, claudeTool}
-	t.Run("additions", l.additions)
-	t.Run("deny", l.deny)
-	t.Run("fail open", l.failOpen)
-	t.Run("fail closed", l.failClosed)
-	t.Run("resume", func(t *testing.T) {
-		l.resume(t, func(r *rig, registration hook.Registration, id string) {
-			w := claudeStream(r, registration.Flag, filepath.Join(r.home, "hook.json"), "--resume", id)
-			worker(r, session.ClaudeStreamJSON, w)("next_action", "user", "AGAIN-1")
-		})
-	})
-	l.rig = claudeRigAsking
-	t.Run("approve", l.approve)
-	l.rig, l.start = claudeRig, func(r *rig, registration hook.Registration) {
-		w := claudeStream(r, "--permission-prompt-tool", "stdio", registration.Flag, r.write("hook.json", registration.Content))
-		worker(r, session.ClaudeStreamJSON, w)("next_action", "user", "OPEN-0")
+func (r *rig) denied(request int) {
+	r.t.Helper()
+	if !r.m.has(request, "DENIED") || r.exists("work/denied") {
+		r.t.Errorf("missing denial or command ran: %v", r.exists("work/denied"))
 	}
-	t.Run("ask", func(t *testing.T) { l.ask(t, true) })
 }
 
 func TestClaudeInteractiveHook(t *testing.T) {
-	l := launch{session.ClaudeCode, claudeRig, func(r *rig, registration hook.Registration) {
-		r.install(session.ClaudeCode, registration)
-		r.terminal("claude", "OPEN-0")
-	}, claudeTool}
-	t.Run("additions", l.additions)
-	t.Run("deny", l.deny)
-	t.Run("fail open", l.failOpen)
-	t.Run("project", l.project)
-	t.Run("fail closed", l.failClosed)
-	t.Run("resume", func(t *testing.T) {
-		l.resume(t, func(r *rig, _ hook.Registration, id string) { r.terminal("claude", "--resume", id) })
-	})
-	t.Run("ask", func(t *testing.T) { l.ask(t, false) })
-	l.rig = claudeRigAsking
-	t.Run("approve", l.approve)
+	r := claudeRig(t)
+	r.lifecycle(session.ClaudeCode, claudeTool, func() { r.terminal("claude", "OPEN-0") })
 }
 
-// approve checks that approval grants a permission that passing does not. The
-// harness is set up to ask, and nobody answers.
-func (l launch) approve(t *testing.T) {
-	for _, decision := range []hook.Decision{hook.Approve, hook.Pass} {
-		r := l.rig(t)
-		r.m.script = []reply{l.tool("touch " + r.home + "/ran"), {Text: "one"}}
-		l.start(r, r.bind(l.surface, map[hook.Name]hook.Reply{hook.BeforeTool: {Decision: decision, Reason: "ok"}}))
-		if decision == hook.Approve {
-			r.m.call(1)
-		} else {
-			r.wait("the hook", func() bool { return len(r.events()[hook.BeforeTool]) > 0 })
-			r.settle()
-		}
-		if ran := r.exists("ran"); ran != (decision == hook.Approve) {
-			t.Errorf("decision %q: ran %v", decision, ran)
-		}
-	}
-}
-
-// ask checks that a request for approval stops a call the harness would run
-// unasked. A worker's host approves it, and nobody answers a terminal.
-func (l launch) ask(t *testing.T, worker bool) {
-	r := l.rig(t)
-	r.m.script = []reply{l.tool("touch " + r.home + "/ran"), {Text: "one"}}
-	l.start(r, r.bind(l.surface, map[hook.Name]hook.Reply{hook.BeforeTool: {Decision: hook.Ask, Reason: "ASK-WHY"}}))
-	if worker {
-		r.m.call(1)
-	} else {
-		r.wait("the hook", func() bool { return len(r.events()[hook.BeforeTool]) > 0 })
-		r.settle()
-	}
-	if asked := r.asked.Load(); r.exists("ran") != worker || worker && asked != 1 || !worker && r.m.count() != 1 {
-		t.Errorf("ran %v after %d requests and %d model calls", r.exists("ran"), asked, r.m.count())
-	}
-}
-
-func TestPiRPCHook(t *testing.T) {
-	l := launch{session.PiRPC, piRig, func(r *rig, registration hook.Registration) {
-		w := piRPC(r, registration.Flag, r.write("hook.ts", registration.Content))
-		worker(r, session.PiRPC, w)("next_action", "user", "OPEN-0")
-	}, piTool}
-	t.Run("additions", l.additions)
-	t.Run("deny", l.deny)
-	t.Run("fail open", l.failOpen)
-	t.Run("fail closed", l.failClosed)
-	t.Run("resume", func(t *testing.T) {
-		l.resume(t, func(r *rig, registration hook.Registration, id string) {
-			piRPC(r, registration.Flag, filepath.Join(r.home, "hook.ts"), "--session", id)
-		})
-	})
-	t.Run("ask", func(t *testing.T) { l.ask(t, true) })
+func TestClaudeStreamDeny(t *testing.T) {
+	r := claudeRig(t)
+	r.deny(session.ClaudeStreamJSON, claudeTool, "DENIED")
+	r.prompt(claudeStream(r))
+	r.denied(1)
 }
 
 func TestPiInteractiveHook(t *testing.T) {
-	l := launch{session.Pi, piRig, func(r *rig, registration hook.Registration) {
-		r.install(session.Pi, registration)
-		r.terminal("pi", "OPEN-0")
-	}, piTool}
-	t.Run("additions", l.additions)
-	t.Run("deny", l.deny)
-	t.Run("fail open", l.failOpen)
-	t.Run("project", l.project)
-	t.Run("fail closed", l.failClosed)
-	t.Run("resume", func(t *testing.T) {
-		l.resume(t, func(r *rig, _ hook.Registration, id string) { r.terminal("pi", "--session", id) })
-	})
-	t.Run("ask", func(t *testing.T) { l.ask(t, false) })
+	r := piRig(t)
+	r.lifecycle(session.Pi, piTool, func() { r.terminal("pi", "OPEN-0") })
 }
 
 func TestAntigravityACPHook(t *testing.T) {
-	l := launch{session.AntigravityACP, agyRig, func(r *rig, registration hook.Registration) {
-		r.install(session.AntigravityACP, registration)
-		worker(r, session.AntigravityACP, agyACP(r))("next_action", "user", "OPEN-0")
-	}, agyTool}
-	t.Run("additions", l.additions)
-	t.Run("deny", l.deny)
-	t.Run("fail open", l.failOpen)
-	t.Run("project", l.project)
-	t.Run("ask", func(t *testing.T) { l.ask(t, true) })
-	t.Run("approve", func(t *testing.T) {
-		for decision, asked := range map[hook.Decision]int32{hook.Approve: 0, hook.Pass: 1} {
-			r := agyRigAsking(t)
-			r.m.script = []reply{agyTool("touch " + r.home + "/ran"), {Text: "one"}}
-			l.start(r, r.bind(l.surface, map[hook.Name]hook.Reply{hook.BeforeTool: {Decision: decision}}))
-			r.m.call(1)
-			if got := r.asked.Load(); got != asked || !r.exists("ran") {
-				t.Errorf("decision %q: asked %d times, ran %v", decision, got, r.exists("ran"))
-			}
-		}
-	})
+	r := agyRig(t)
+	r.lifecycle(session.AntigravityACP, agyTool, func() { r.prompt(agyACP(r)) })
 }
 
-func TestAntigravityInteractiveHook(t *testing.T) {
-	l := launch{session.AntigravityCLI, agyRig, func(r *rig, registration hook.Registration) {
-		r.install(session.AntigravityCLI, registration)
-		r.terminal("agy", "--no-server", "-i", "OPEN-0")
-	}, agyTool}
-	t.Run("additions", l.additions)
-	t.Run("deny", l.deny)
-	t.Run("fail open", l.failOpen)
-	t.Run("project", l.project)
-	l.rig = agyRigAsking
-	t.Run("approve", l.approve)
-	l.rig = agyRigAllowing
-	t.Run("ask", func(t *testing.T) { l.ask(t, false) })
+func TestAntigravityACPDeny(t *testing.T) {
+	r := agyRig(t)
+	r.deny(session.AntigravityACP, agyTool, "DENIED")
+	r.prompt(agyACP(r))
+	r.denied(1)
 }
 
 func TestOpenCodeHook(t *testing.T) {
-	l := launch{session.OpenCode, openCodeRig, func(r *rig, registration hook.Registration) {
-		r.install(session.OpenCode, registration)
-		id := startOpenCode(r)
-		r.interactive(id)("next_action", "user", "OPEN-0")
-	}, openCodeTool}
-	t.Run("additions", l.additions)
-	t.Run("deny", l.deny)
-	t.Run("fail open", l.failOpen)
-	t.Run("project", l.project)
-	t.Run("fail closed", l.failClosed)
-	t.Run("resume", func(t *testing.T) {
-		l.resume(t, func(r *rig, _ hook.Registration, id string) {
-			r.stopAll()
-			serveOpenCode(r)
-			r.interactive(session.Identity{Harness: "opencode", ID: id})("next_action", "user", "AGAIN-1")
-		})
-	})
-	t.Run("ask", func(t *testing.T) { l.ask(t, false) })
-	l.rig = openCodeRigAsking
-	t.Run("approve", l.approve)
+	r := openCodeRig(t)
+	r.lifecycle(session.OpenCode, openCodeTool, func() { r.promptOpenCode() })
 }
 
-// Codex Desktop runs its threads in the App Server of the same bundled CLI.
-// This starts that CLI directly, so Desktop's own hook trust is not covered.
+func TestOpenCodeDeny(t *testing.T) {
+	r := openCodeRig(t)
+	r.deny(session.OpenCode, openCodeTool, "DENIED")
+	r.promptOpenCode()
+	r.denied(1)
+}
+
+func (r *rig) trustedTurn() {
+	r.trustCodexHooks()
+	r.codexServer(map[string]any{})
+}
+
 func TestCodexHook(t *testing.T) {
-	l := launch{session.CodexDesktop, codexRig, func(r *rig, registration hook.Registration) {
-		r.install(session.CodexDesktop, registration)
-		r.codexExec("OPEN-0")
-	}, codexTool}
-	t.Run("additions", l.additions)
-	t.Run("deny", l.deny)
-	t.Run("fail open", l.failOpen)
-	t.Run("project", l.project)
-	t.Run("resume", func(t *testing.T) {
-		l.resume(t, func(r *rig, _ hook.Registration, id string) { r.codexExec("AGAIN-1", "resume", id) })
-	})
-	l.start = func(r *rig, registration hook.Registration) {
-		r.install(session.CodexDesktop, registration)
-		r.codexExec("OPEN-0", "-c", `approval_policy="on-request"`, "-c", `sandbox_mode="read-only"`)
-	}
-	l.tool = func(command string) reply {
-		return reply{Tool: "exec_command", Args: map[string]any{"cmd": command, "sandbox_permissions": "require_escalated", "justification": "test"}}
-	}
-	t.Run("approve", l.approve)
+	r := codexRig(t)
+	r.lifecycle(session.CodexDesktop, codexTool, r.trustedTurn)
 }
 
-// failClosed checks that a command that fails blocks the call when the binding
-// asks for it.
-func (l launch) failClosed(t *testing.T) { l.fail(t, true, "exit 1") }
-
-// failOpen checks that a command that fails lets the call run. Claude Code and
-// Codex refuse it on exit code 2, which a Go program that panics ends with, if
-// native loses its "|| exit 1". Delete this with that suffix.
-func (l launch) failOpen(t *testing.T) { l.fail(t, false, "echo panic >&2; exit 2") }
-
-func (l launch) fail(t *testing.T, closed bool, script string) {
-	r := l.rig(t)
-	r.m.script = []reply{l.tool("touch " + r.home + "/ran"), {Text: "one"}}
-	l.start(r, r.register(l.surface, hook.Binding{Command: []string{"sh", "-c", script}, Events: []hook.Name{hook.BeforeTool}, FailClosed: closed}))
+func TestCodexDeny(t *testing.T) {
+	r := codexRig(t)
+	r.deny(session.CodexDesktop, codexTool, "")
+	r.trustedTurn()
 	r.m.call(1)
-	if ran := r.exists("ran"); ran == closed {
-		t.Errorf("ran %v", ran)
-	}
-}
-
-// resume checks that a session opened again reports it. again reopens it and,
-// where the harness needs a turn to start the session, prompts it.
-func (l launch) resume(t *testing.T, again func(*rig, hook.Registration, string)) {
-	r := l.rig(t)
-	registration := r.bind(l.surface, nil)
-	l.start(r, registration)
-	r.wait("the first turn", func() bool { return len(r.events()[hook.Stop]) == 1 })
-	first := r.events()[hook.SessionStart][0]
-	again(r, registration, first.ID)
-	r.wait("the second start", func() bool { return len(r.events()[hook.SessionStart]) > 1 })
-	second := r.events()[hook.SessionStart][1]
-	if first.Resumed == nil || *first.Resumed || second.Resumed == nil || !*second.Resumed || second.ID != first.ID {
-		t.Errorf("first %+v, second %+v", first, second)
+	if r.exists("work/denied") {
+		t.Fatal("a denial without a reason let the command run")
 	}
 }

@@ -1,8 +1,7 @@
 //go:build compat
 
-// Package compat checks each protocol against the installed harnesses, so that
-// an upgrade that changes one shows here instead of losing messages or running
-// denied calls. A case goes when its row leaves session/support.tsv.
+// Package compat exercises APK against installed harnesses. A case goes when
+// its harness stops supporting the contract it exercises.
 package compat
 
 import (
@@ -34,12 +33,7 @@ type rig struct {
 	work string
 	vars []string
 
-	scope   string                   // where install puts files
-	asked   atomic.Int32             // permission requests a worker made
-	press   func(string)             // a key in the terminal of the case
-	quit    func()                   // ends that terminal
-	later   []func() message.Receipt // rechecks of what was sent
-	silent  bool                     // no evidence of a message sent during a turn comes before the turn takes it
+	asked   atomic.Int32 // permission requests a host answered
 	running []*exec.Cmd
 }
 
@@ -50,7 +44,7 @@ func newRig(t *testing.T, m *model, vars ...string) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &rig{t: t, m: m, scope: "user", home: home, work: filepath.Join(home, "work")}
+	r := &rig{t: t, m: m, home: home, work: filepath.Join(home, "work")}
 	t.Cleanup(func() {
 		r.stopAll()
 		// Children of a stopped worker can write until they notice.
@@ -77,9 +71,9 @@ func (r *rig) write(name, content string) string {
 	return path
 }
 
-func (r *rig) writeJSON(name string, value any) string {
+func (r *rig) writeJSON(name string, value any) {
 	content, _ := json.Marshal(value)
-	return r.write(name, string(content))
+	r.write(name, string(content))
 }
 
 // toml adds one dotted key, whose JSON value is TOML too.
@@ -106,9 +100,6 @@ func (r *rig) wait(what string, ready func() bool) {
 		}
 	}
 }
-
-// settle gives a harness time to do what a case expects it not to do.
-func (r *rig) settle() { time.Sleep(1500 * time.Millisecond) }
 
 func (r *rig) host() session.Host {
 	return session.Host{Getenv: func(name string) string {
@@ -158,48 +149,46 @@ func (r *rig) stopAll() {
 		cmd.Process.Kill()
 		cmd.Wait()
 	}
-	r.running = nil
 }
 
 // terminal runs an interactive harness in a tmux server of its own.
 func (r *rig) terminal(name string, args ...string) {
-	socket := filepath.Join(r.home, fmt.Sprintf("tmux%d", time.Now().UnixNano()))
+	socket := filepath.Join(r.home, "tmux")
 	start := append([]string{"-S", socket, "-f", "/dev/null", "new-session", "-d", "-x", "160", "-y", "50", "--", name}, args...)
 	if out, err := r.command("tmux", start...).CombinedOutput(); err != nil {
 		r.t.Fatalf("tmux: %v %s", err, out)
 	}
 	pane, _ := r.command("tmux", "-S", socket, "display-message", "-p", "#{pane_pid}").Output()
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(pane)))
-	quit := func() {
-		r.command("tmux", "-S", socket, "kill-server").Run()
-		// The harness still writes into its home while it exits.
-		r.wait("the harness to exit", func() bool { return syscall.Kill(pid, 0) != nil })
-	}
 	r.t.Cleanup(func() {
 		if r.t.Failed() || os.Getenv("APK_TRACE") != "" {
 			screen, _ := r.command("tmux", "-S", socket, "capture-pane", "-p").CombinedOutput()
 			r.t.Logf("screen:\n%s", screen)
 		}
-		quit()
+		r.command("tmux", "-S", socket, "kill-server").Run()
+		// The harness still writes into its home while it exits.
+		r.wait("the harness to exit", func() bool { return syscall.Kill(pid, 0) != nil })
 	})
-	r.quit = quit
-	r.press = func(key string) { r.command("tmux", "-S", socket, "send-keys", key).Run() }
 }
 
-// blocker is a shell command that marks its start and runs until released.
-func (r *rig) blocker() string {
-	return fmt.Sprintf("touch %[1]s/started; while [ ! -e %[1]s/release ]; do sleep 0.1; done", r.home)
+// prompt starts a turn for cases that exercise the worker's tools or settings.
+func (r *rig) prompt(w *message.Worker) {
+	r.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	receipt, err := w.Inject(ctx, message.Message{Kind: message.User, Text: "OPEN-0"})
+	if err != nil || receipt.Outcome == message.Rejected {
+		r.t.Fatalf("prompt: %+v %v", receipt, err)
+	}
 }
-
-func (r *rig) release() { r.write("release", "") }
 
 // worker starts a worker whose output feeds the returned Worker.
-func (r *rig) worker(surface session.Surface, id, name string, args ...string) *message.Worker {
+func (r *rig) worker(surface session.Surface, name string, args ...string) *message.Worker {
 	var w *message.Worker
 	ready := make(chan struct{})
 	var stdin io.Writer
 	stdin = r.stream(func(line []byte) { <-ready; r.answer(line, stdin); w.Observe(line) }, name, args...)
-	w, err := message.NewWorker(surface, "", id, stdin)
+	w, err := message.NewWorker(surface, "", "", stdin)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -221,53 +210,13 @@ func (r *rig) answer(line []byte, stdin io.Writer) {
 	json.Unmarshal(line, &frame)
 	switch {
 	case frame.Type == "control_request" && frame.Request.Subtype == "can_use_tool":
+		r.asked.Add(1)
 		json.NewEncoder(stdin).Encode(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": frame.RequestID,
 			"response": map[string]any{"behavior": "allow", "updatedInput": frame.Request.Input}}})
 	case frame.Type == "extension_ui_request" && frame.Method == "confirm":
+		r.asked.Add(1)
 		json.NewEncoder(stdin).Encode(map[string]any{"type": "extension_ui_response", "id": frame.ID, "confirmed": true})
-	default:
-		return
 	}
-	r.asked.Add(1)
-}
-
-// acp starts an Agent Client Protocol worker, opens one session, and allows
-// every tool it asks about.
-func (r *rig) acp(name string, args ...string) *message.Worker {
-	var w *message.Worker
-	opened, ready := make(chan string, 1), make(chan struct{})
-	var send func(any)
-	stdin := r.stream(func(line []byte) {
-		var frame struct {
-			ID     json.RawMessage
-			Method string
-			Result struct {
-				SessionID string `json:"sessionId"`
-			}
-		}
-		json.Unmarshal(line, &frame)
-		if frame.Method == "session/request_permission" {
-			r.asked.Add(1)
-			send(map[string]any{"jsonrpc": "2.0", "id": frame.ID, "result": map[string]any{"outcome": map[string]string{"outcome": "selected", "optionId": "allow"}}})
-		}
-		if frame.Result.SessionID != "" {
-			opened <- frame.Result.SessionID
-			<-ready
-		}
-		if w != nil {
-			w.Observe(line)
-		}
-	}, name, args...)
-	send = func(frame any) { json.NewEncoder(stdin).Encode(frame) }
-	send(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{"protocolVersion": 1, "clientCapabilities": map[string]any{}}})
-	send(map[string]any{"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": map[string]any{"cwd": r.work, "mcpServers": []any{}}})
-	id := <-opened
-	w, err := message.NewWorker(session.AntigravityACP, "", id, stdin)
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	close(ready)
-	return w
 }
 
 func readJSON(path string, into any) error {
@@ -276,29 +225,6 @@ func readJSON(path string, into any) error {
 		return err
 	}
 	return json.Unmarshal(raw, into)
-}
-
-// only keeps one injection timing, which selects it through the production path.
-func only(all session.Capabilities, timing message.Timing) session.Capabilities {
-	var kept session.Capabilities
-	for _, c := range all {
-		if c.Protocol != "inject" || c.Feature == string(timing) || c.Feature == "user" || c.Feature == "synthetic" {
-			kept = append(kept, c)
-		}
-	}
-	return kept
-}
-
-func (r *rig) mustAccept(receipt message.Receipt, err error) message.Receipt {
-	r.t.Helper()
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	if receipt.Outcome != message.Accepted {
-		r.t.Fatalf("receipt: %+v", receipt)
-	}
-	r.t.Logf("receipt: %+v", receipt)
-	return receipt
 }
 
 func (r *rig) connect(id session.Identity) session.Connection {
@@ -313,17 +239,4 @@ func (r *rig) connect(id session.Identity) session.Connection {
 		return c.State == session.Connectable
 	})
 	return c
-}
-
-// has reports whether model request n carries text.
-func (m *model) has(n int, text string) bool { return strings.Contains(m.call(n), text) }
-
-// around returns the part of request n near text, to show how it was framed.
-func (m *model) around(n int, text string) string {
-	body := m.call(n)
-	i := strings.LastIndex(body, text)
-	if i < 0 {
-		return "(absent)"
-	}
-	return body[max(0, i-300):min(len(body), i+200)]
 }

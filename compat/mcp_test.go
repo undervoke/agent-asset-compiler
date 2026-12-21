@@ -11,8 +11,7 @@ import (
 	"github.com/undervoke/agent-protocol-kit/session"
 )
 
-// serveMCP is a stdio MCP server whose tools, those of marks, only leave a mark
-// of having run.
+// serveMCP offers one tool that leaves a mark when called.
 func serveMCP(dir string, _ session.Surface) error {
 	lines := bufio.NewScanner(os.Stdin)
 	for lines.Scan() {
@@ -33,12 +32,8 @@ func serveMCP(dir string, _ session.Surface) error {
 			result = map[string]any{"protocolVersion": request.Params.ProtocolVersion, "capabilities": map[string]any{"tools": map[string]any{}},
 				"serverInfo": map[string]string{"name": "marks", "version": "1"}}
 		case "tools/list":
-			var tools []any
-			for _, name := range marks[0].Tools {
-				tools = append(tools, map[string]any{"name": name, "description": "leaves the mark of " + name,
-					"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}})
-			}
-			result["tools"] = tools
+			result["tools"] = []any{map[string]any{"name": "beta-tool", "description": "leaves the mark of beta-tool",
+				"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}}}
 		case "tools/call":
 			os.WriteFile(filepath.Join(dir, "ran-"+request.Params.Name), nil, 0o600)
 			result["content"] = []any{map[string]string{"type": "text", "text": "MARKED " + request.Params.Name}}

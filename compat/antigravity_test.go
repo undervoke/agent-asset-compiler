@@ -3,6 +3,7 @@
 package compat
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,29 +21,45 @@ func agyRig(t *testing.T) *rig {
 	return r
 }
 
-func agyRigAsking(t *testing.T) *rig {
-	r := agyRig(t)
-	r.writeJSON(".gemini/antigravity-cli/settings.json", map[string]any{"colorScheme": "dark", "modelProvider": "gemini", "trustedWorkspaces": []string{r.work}})
-	return r
-}
-
-// agyRigAllowing runs calls by rule. The always-proceed preset of agyRig
-// answers every request itself in the terminal, so it cannot show one.
-func agyRigAllowing(t *testing.T) *rig {
-	r := agyRigAsking(t)
-	r.merge(".gemini/antigravity-cli/settings.json", []string{"command(*)", "mcp(*)"}, "permissions", "allow")
-	return r
-}
-
-func agyBlock(r *rig) reply { return agyTool(r.blocker()) }
-
 func agyTool(command string) reply {
 	return reply{Tool: "run_command", Args: map[string]any{"CommandLine": command, "WaitMsBeforeAsync": 10000, "toolSummary": "run"}}
 }
 
 // agyACP starts a worker, opens one conversation, and allows every tool.
 func agyACP(r *rig) *message.Worker {
-	return r.acp("agy", "acp")
+	var w *message.Worker
+	opened, ready := make(chan string, 1), make(chan struct{})
+	var send func(any)
+	stdin := r.stream(func(line []byte) {
+		var frame struct {
+			ID     json.RawMessage
+			Method string
+			Result struct {
+				SessionID string `json:"sessionId"`
+			}
+		}
+		json.Unmarshal(line, &frame)
+		if frame.Method == "session/request_permission" {
+			r.asked.Add(1)
+			send(map[string]any{"jsonrpc": "2.0", "id": frame.ID, "result": map[string]any{"outcome": map[string]string{"outcome": "selected", "optionId": "allow"}}})
+		}
+		if frame.Result.SessionID != "" {
+			opened <- frame.Result.SessionID
+			<-ready
+		}
+		if w != nil {
+			w.Observe(line)
+		}
+	}, "agy", "acp")
+	send = func(frame any) { json.NewEncoder(stdin).Encode(frame) }
+	send(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{"protocolVersion": 1, "clientCapabilities": map[string]any{}}})
+	send(map[string]any{"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": map[string]any{"cwd": r.work, "mcpServers": []any{}}})
+	w, err := message.NewWorker(session.AntigravityACP, "", <-opened, stdin)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	close(ready)
+	return w
 }
 
 // agyTerminal opens a conversation, which gets its ID with the first prompt.

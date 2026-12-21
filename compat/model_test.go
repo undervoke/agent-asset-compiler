@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -15,15 +16,16 @@ import (
 )
 
 // reply is what the model answers to one agent request: a tool call when Tool
-// is set, otherwise text. Hold keeps the request open until it is closed, which
-// keeps the harness busy inside a model call.
+// is set, otherwise text.
 type reply struct {
 	Text      string
 	Tool      string
 	Namespace string // Codex groups the tools of an MCP server in one
 	Args      map[string]any
-	Hold      chan struct{}
+	Used      int // input tokens the model reports, besides one of output
 }
+
+func (r reply) used() int { return max(r.Used, 1) }
 
 // model serves the four wire formats the harnesses speak, so a real harness
 // runs a real turn without credentials or paid calls. Requests that offer no
@@ -34,12 +36,11 @@ type model struct {
 	mu      sync.Mutex
 	script  []reply
 	calls   []string
-	aborted []int
 	arrived chan int
 }
 
-func newModel(t *testing.T, script ...reply) *model {
-	m := &model{t: t, script: script, arrived: make(chan int, 100)}
+func newModel(t *testing.T) *model {
+	m := &model{t: t, arrived: make(chan int, 100)}
 	m.Server = httptest.NewServer(http.HandlerFunc(m.serve))
 	t.Cleanup(func() { m.CloseClientConnections(); m.Close() })
 	return m
@@ -64,28 +65,13 @@ func (m *model) call(n int) string {
 	}
 }
 
-// drop forgets the first n requests, so a case counts from its own first.
-func (m *model) drop(n int) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.calls, m.script = m.calls[n:], m.script[n:]
-}
+// has reports whether model request n carries text.
+func (m *model) has(n int, text string) bool { return strings.Contains(m.call(n), text) }
 
 func (m *model) count() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return len(m.calls)
-}
-
-func (m *model) wasAborted(n int) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, a := range m.aborted {
-		if a == n {
-			return true
-		}
-	}
-	return false
 }
 
 func (m *model) serve(w http.ResponseWriter, r *http.Request) {
@@ -95,29 +81,7 @@ func (m *model) serve(w http.ResponseWriter, r *http.Request) {
 		m.other(w, r)
 		return
 	}
-	next, n := reply{Text: "ok"}, -1
-	if offersTools(body) {
-		m.mu.Lock()
-		n = len(m.calls)
-		m.calls = append(m.calls, string(body))
-		if n < len(m.script) {
-			next = m.script[n]
-		} else {
-			next = reply{Text: "done"}
-		}
-		m.mu.Unlock()
-		m.arrived <- n
-	}
-	if next.Hold != nil {
-		select {
-		case <-next.Hold:
-		case <-r.Context().Done():
-			m.mu.Lock()
-			m.aborted = append(m.aborted, n)
-			m.mu.Unlock()
-			return
-		}
-	}
+	next, n := m.next(body)
 	if next.Args == nil {
 		next.Args = map[string]any{}
 	}
@@ -125,11 +89,41 @@ func (m *model) serve(w http.ResponseWriter, r *http.Request) {
 	format(w, next, n)
 }
 
+// next returns the reply to a request, and its number among those of the agent.
+func (m *model) next(body []byte) (reply, int) {
+	if summarizes.Match(body) {
+		return reply{Text: summary}, -1
+	}
+	if !offersTools(body) {
+		return reply{Text: "ok"}, -1
+	}
+	m.mu.Lock()
+	next, n := reply{Text: "done"}, len(m.calls)
+	m.calls = append(m.calls, string(body))
+	if n < len(m.script) {
+		next = m.script[n]
+	}
+	m.mu.Unlock()
+	m.arrived <- n
+	return next, n
+}
+
+// summarizes tells the request for a summary, by what each harness writes
+// there. The others offer no tools, but some do.
+var summarizes = regexp.MustCompile(`create a detailed summary of the conversation|MUST summarize the conversation above|Write a continuation summary|CONTEXT CHECKPOINT COMPACTION|Create a concise checkpoint|Update the existing (checkpoint|structured summary)`)
+
+// summary has the form that each harness takes one in.
+const (
+	summarized = "APK-SUMMARY"
+	summary    = "<summary>\n## Objective\n- " + summarized + "\n</summary>"
+)
+
 func offersTools(body []byte) bool {
 	var request struct {
 		Tools []json.RawMessage `json:"tools"`
+		Input []struct{ Type string }
 	}
-	return json.Unmarshal(body, &request) == nil && len(request.Tools) > 0
+	return json.Unmarshal(body, &request) == nil && (len(request.Tools) > 0 || len(request.Input) > 0 && request.Input[0].Type == "additional_tools")
 }
 
 func (m *model) other(w http.ResponseWriter, r *http.Request) {
@@ -176,7 +170,7 @@ func anthropic(w io.Writer, r reply, n int) {
 	}
 	send("message_start", map[string]any{"message": map[string]any{
 		"id": fmt.Sprintf("msg_%d", n), "type": "message", "role": "assistant", "model": "fake", "content": []any{},
-		"stop_reason": nil, "usage": map[string]int{"input_tokens": 1, "output_tokens": 1}}})
+		"stop_reason": nil, "usage": map[string]int{"input_tokens": r.used(), "output_tokens": 1}}})
 	stop, block, delta := "end_turn", map[string]any{"type": "text", "text": ""}, map[string]any{"type": "text_delta", "text": r.Text}
 	if r.Tool != "" {
 		args, _ := json.Marshal(r.Args)
@@ -203,7 +197,7 @@ func chatCompletions(w io.Writer, r reply, n int) {
 	chunk := func(delta map[string]any, finish any) {
 		event(w, "", map[string]any{"id": fmt.Sprintf("chatcmpl_%d", n), "object": "chat.completion.chunk", "created": 1, "model": "fake",
 			"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}},
-			"usage":   map[string]int{"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}})
+			"usage":   map[string]int{"prompt_tokens": r.used(), "completion_tokens": 1, "total_tokens": r.used() + 1}})
 	}
 	chunk(delta, nil)
 	chunk(map[string]any{}, finish)
@@ -225,7 +219,7 @@ func responses(w io.Writer, r reply, n int) {
 	event(w, "response.created", map[string]any{"type": "response.created", "response": map[string]any{"id": id}})
 	event(w, "response.output_item.done", map[string]any{"type": "response.output_item.done", "output_index": 0, "item": item})
 	event(w, "response.completed", map[string]any{"type": "response.completed", "response": map[string]any{"id": id,
-		"usage": map[string]any{"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}}})
+		"usage": map[string]any{"input_tokens": r.used(), "output_tokens": 1, "total_tokens": r.used() + 1}}})
 }
 
 func gemini(w io.Writer, r reply, _ int) {
@@ -236,6 +230,6 @@ func gemini(w io.Writer, r reply, _ int) {
 	event(w, "", map[string]any{
 		"candidates": []any{map[string]any{"index": 0, "finishReason": "STOP",
 			"content": map[string]any{"role": "model", "parts": []any{part}}}},
-		"usageMetadata": map[string]int{"promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2},
+		"usageMetadata": map[string]int{"promptTokenCount": r.used(), "candidatesTokenCount": 1, "totalTokenCount": r.used() + 1},
 	})
 }
