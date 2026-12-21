@@ -1,6 +1,8 @@
 package hook
 
 import (
+	"errors"
+
 	"github.com/undervoke/agent-protocol-kit/session"
 	"github.com/undervoke/agent-protocol-kit/tool"
 )
@@ -13,6 +15,11 @@ func Guard(surface session.Surface, rules []tool.Rule, servers []tool.Server) fu
 	return func(event Event) (Reply, error) {
 		if err != nil || event.Name != BeforeTool {
 			return Reply{}, err
+		}
+		// The caller can pass an event that a harness or a program wrote.
+		// Delete when Event cannot lack the tool of a BeforeTool.
+		if event.Tool == nil {
+			return Reply{}, errors.New("the before_tool event names no tool")
 		}
 		rule, found := tool.Decide(surface, rules, event.Tool.Call, servers)
 		// Where a hook cannot ask, tool.Permit put the rule in the harness,
