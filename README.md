@@ -1,12 +1,55 @@
 # agent-protocol-kit
 
-A build-time compiler that turns one portable skill into the native skill directory of each coding agent. For example, `{ASK_TOOL}` becomes `AskUserQuestion` in Claude Code and `question` in OpenCode.
+A Go library that reaches every coding agent through the same contracts, and owns what differs between them. When a harness changes its protocol, only this module changes.
 
-It is a pure mapping: it owns the native `SKILL.md` and Codex `agents/openai.yaml` format, the per-file layout of the skill directory, and each host's skill directory convention. Callers own reading sources, policy text, resource bytes and builds, environment values, writing files and permissions, collisions with existing installs, and versioning.
+| Package | Contract |
+|---|---|
+| `session` | Identify the current session, find the route into one, and report what its surface supports |
+| `message` | Inject a message, wake an idle session, and report what is known about acceptance |
+| `skill` | Compile a portable skill and resolve where it is installed |
+| `hook` | Bind one command to tool, session start and stop events, and answer them |
+| `tool` | Name tools the same way everywhere, and convert what to hide, show, allow, ask about or deny |
+
+Callers own policy: rule lists and priorities, installing and removing files, ownership of user settings, retries, and workflows. An API that cannot honor a request says so before acting, or lists the limit in its result.
+
+## Support
+
+[session/support.tsv](session/support.tsv) is what `Capabilities` returns for the five interactive surfaces and four workers.
+
+- `native` uses the harness's own feature and `adapter` adds logic to it. `unknown` is never chosen.
+- `min_version` is the oldest version with evidence of the feature. Empty means none was established, not that every version works.
+- `verified_version` is the version whose live case passed. Empty means none has, as for the whole Cursor SDK, whose live case has never run.
+- Codex cases drive the CLI and App Server inside the Desktop app, not its window, which waking a thread would open.
+
+Three files run inside a harness, so the caller installs them: `message.PiReceiver` as a Pi extension that `Connect` needs, `message.CursorInjector` as a module of the process that owns a Cursor agent, and the plugin or extension `hook.Bind` returns for OpenCode and Pi.
+
+```sh
+go test -tags compat ./compat -count=1
+```
+
+runs every case against the installed harnesses and tmux, each with its own home and a local fake model. The Cursor SDK takes no local model, so its cases are skipped without these variables:
+
+- `APK_CURSOR_SDK`, the directory of an installed `@cursor/sdk`, runs the offline cases. They show that the adapter fits the SDK, not what a model sees, so they never set `verified_version`.
+- `APK_CURSOR_LIVE`, a model ID, and `CURSOR_API_KEY` also run the live case, which makes paid calls.
+
+## Example
+
+```go
+c, err := session.Host{}.Connect(ctx, session.Identity{Harness: "claude-code", ID: id})
+receipt, err := message.Inject(ctx, c, message.Message{Kind: message.Synthetic, Text: "The build finished."})
+
+plan, err := tool.Permit(session.Codex, []tool.Rule{{Target: tool.Target{Builtin: "shell", Command: "git push *"}, Effect: tool.Deny}}, nil)
+// Merge plan.Settings and pass plan.Args. If plan.Guard has rules, bind a command that runs:
+err = hook.Serve(session.Codex, os.Stdin, os.Stdout, hook.Guard(session.Codex, plan.Guard, nil))
+```
+
+## Skills
+
+`skill` is a pure mapping: it owns the native `SKILL.md` and Codex `agents/openai.yaml` format, the per-file layout of the skill directory, and each host's skill directory convention. For example, `{ASK_TOOL}` becomes `AskUserQuestion` in Claude Code and `question` in OpenCode. Callers own reading sources, policy text, resource bytes and builds, environment values, writing files and permissions, collisions with existing installs, and versioning.
 
 Host policy is caller text: prepend sections such as tool availability guidance to `body`, and pass lines for the Resource Binding section, such as Codex network escalation, in `resource_binding`.
 
-## Host mappings
+### Host mappings
 
 What differs between hosts is data in [skill/contracts.tsv](skill/contracts.tsv), [skill/capabilities.tsv](skill/capabilities.tsv), and [skill/bindings.tsv](skill/bindings.tsv). The Go code keeps the shared formats and the algorithm behind each binding `type`.
 
@@ -15,7 +58,7 @@ What differs between hosts is data in [skill/contracts.tsv](skill/contracts.tsv)
 - Row order matters per host: keys keep the order rows first write them within each section, the first row to write a key wins, and the first `path` row whose root is set wins.
 - The tables are rectangular and use standard quoting; write an empty last cell as `""` because editors drop trailing tabs.
 
-## CLI
+### CLI
 
 ```sh
 go build -o agent-protocol-kit .
@@ -35,7 +78,7 @@ stdout maps each path relative to the skill directory to generated `content`, or
 {"dir":"/Users/me/.codex/skills/greet","files":{"SKILL.md":{"content":"---\nname: greet\ndescription: \"Greet the user.\"\n---\n\nAsk the user's name with request_user_input or request_user_input_async.\n"},"agents/openai.yaml":{"content":"interface:\n  display_name: \"greet\"\n"}}}
 ```
 
-## Library
+### Library
 
 ```go
 result, err := skill.Compile("codex", skill.Source{Name: "greet", Description: "Greet the user.", Body: body})
