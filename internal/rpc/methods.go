@@ -48,7 +48,7 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	}),
 
 	"message.inject": method(func(c call, p struct {
-		target
+		reached
 		Message message.Message
 	}) (any, error) {
 		connection, err := p.connect(c)
@@ -58,7 +58,7 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 		return message.Inject(c, connection, p.Message)
 	}),
 	"message.recheck": method(func(c call, p struct {
-		target
+		reached
 		Receipt message.Receipt
 	}) (any, error) {
 		connection, err := p.connect(c)
@@ -174,35 +174,35 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 
 	"tool.names": method(func(_ call, p struct {
 		Surface session.Surface
-		Target  tool.Target
+		Target  target
 		Servers []tool.Server
 	}) (any, error) {
-		return list(tool.Names(p.Surface, p.Target, p.Servers)), nil
+		return list(tool.Names(p.Surface, p.Target.Target, p.Servers)), nil
 	}),
 	"tool.identify": method(func(_ call, p struct {
 		Surface session.Surface
-		Call    tool.Call
+		Call    hook.Tool
 		Servers []tool.Server
 	}) (any, error) {
-		return list(tool.Identify(p.Surface, p.Call, p.Servers)), nil
+		return list(tool.Identify(p.Surface, p.Call.Call, p.Servers)), nil
 	}),
 	"tool.decide": method(func(_ call, p struct {
 		Surface session.Surface
 		Rules   []tool.Rule
-		Call    tool.Call
+		Call    hook.Tool
 		Servers []tool.Server
 	}) (any, error) {
-		if rule, found := tool.Decide(p.Surface, p.Rules, p.Call, p.Servers); found {
+		if rule, found := tool.Decide(p.Surface, p.Rules, p.Call.Call, p.Servers); found {
 			return rule, nil
 		}
 		return nil, nil
 	}),
 	"tool.expose": method(func(_ call, p struct {
 		Surface  session.Surface
-		Exposure tool.Exposure
+		Exposure struct{ Show, Hide []target }
 		Servers  []tool.Server
 	}) (any, error) {
-		return plan(tool.Expose(p.Surface, p.Exposure, p.Servers))
+		return plan(tool.Expose(p.Surface, tool.Exposure{Show: targets(p.Exposure.Show), Hide: targets(p.Exposure.Hide)}, p.Servers))
 	}),
 	"tool.permit": method(func(_ call, p struct {
 		Surface session.Surface
@@ -247,14 +247,25 @@ func (e environment) host() session.Host {
 	return session.Host{Getenv: func(name string) string { return e[name] }}
 }
 
-// target is a connection as the caller holds it: without its route, which is
+// target also decodes a rule or a result, which name one too, so a caller can
+// pass on what another method returned.
+type target = tool.Result
+
+func targets(results []target) (list []tool.Target) {
+	for _, r := range results {
+		list = append(list, r.Target)
+	}
+	return list
+}
+
+// reached is a connection as the caller holds it: without its route, which is
 // never encoded, so each use finds the route again.
-type target struct {
+type reached struct {
 	Env        environment
 	Connection session.Connection
 }
 
-func (t target) connect(c call) (session.Connection, error) {
+func (t reached) connect(c call) (session.Connection, error) {
 	connection, err := t.Env.host().Connect(c, t.Connection.Identity)
 	if t.Connection.Capabilities != nil {
 		connection.Capabilities = t.Connection.Capabilities

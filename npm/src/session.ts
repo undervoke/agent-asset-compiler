@@ -49,8 +49,8 @@ export function current({ env = process.env, signal }: HostOptions = {}): Promis
 }
 
 /** Finds the route into an interactive session without sending input. */
-export function connect(identity: Identity, { env = process.env, signal }: HostOptions = {}): Promise<Connection> {
-  return call("session.connect", { env, identity }, { signal });
+export function connect({ harness, session_id }: Identity, { env = process.env, signal }: HostOptions = {}): Promise<Connection> {
+  return call("session.connect", { env, identity: { harness, session_id } }, { signal });
 }
 
 /** Reports what a surface supports. Without a version of the harness, no version is checked. */
