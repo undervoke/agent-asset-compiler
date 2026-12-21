@@ -209,6 +209,19 @@ func (b workbench) permission(t *testing.T) {
 	}
 }
 
+// assignment checks that a worker's host still decides about an allowed command
+// under a variable, which can change what the command runs.
+func (b workbench) assignment(t *testing.T) {
+	r := b.asking(t)
+	r.m.script = []reply{b.shell("touch ok-bare"), b.shell("APK_CASE=1 touch ok-assigned"), {Text: "end"}}
+	plan, err := tool.Permit(b.surface, []tool.Rule{{Target: shell("touch ok*"), Effect: tool.Allow}}, nil)
+	b.start(r, r.apply(b.surface, plan, err))
+	r.m.call(2)
+	if n := r.asked.Load(); n != 1 || !r.exists("work/ok-bare") {
+		t.Errorf("asked %d times", n)
+	}
+}
+
 // ask checks that a command and an MCP call the harness would run wait for a
 // decision even if a looser rule allows them, and run once approved. approve answers one request; without it the
 // worker's host does.
@@ -248,6 +261,7 @@ func TestClaudeStreamTool(t *testing.T) {
 	t.Run("identity", b.identity)
 	t.Run("exposure", b.exposure)
 	t.Run("permission", b.permission)
+	t.Run("assignment", b.assignment)
 	t.Run("ask", func(t *testing.T) { b.ask(t, nil) })
 }
 
@@ -369,6 +383,7 @@ func TestAntigravityACPTool(t *testing.T) {
 	t.Run("identity", b.identity)
 	t.Run("exposure", b.exposure)
 	t.Run("permission", b.permission)
+	t.Run("assignment", b.assignment)
 	t.Run("ask", func(t *testing.T) { b.ask(t, nil) })
 }
 

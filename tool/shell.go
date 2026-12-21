@@ -11,7 +11,8 @@ var lead = regexp.MustCompile(`^(?:(?:[{!]|if|then|elif|else|while|until|do|time
 
 // commands splits a shell line into simple commands, including those inside
 // subshells and substitutions. plain is false when the line can do more than
-// its commands show, through a substitution, a redirection or an open quote.
+// its commands show, through a substitution, a redirection, an open quote or an
+// assignment, which can change what a command runs.
 func commands(line string) (list []string, plain bool) {
 	s := splitter{plain: true}
 	for i := 0; i < len(line); i++ {
@@ -56,7 +57,10 @@ type splitter struct {
 
 // cut ends the current simple command.
 func (s *splitter) cut() {
-	if c := lead.ReplaceAllString(strings.TrimSpace(s.current.String()), ""); c != "" {
+	c := strings.TrimSpace(s.current.String())
+	opening := lead.FindString(c)
+	s.plain = s.plain && !strings.Contains(opening, "=")
+	if c = c[len(opening):]; c != "" {
 		s.list = append(s.list, strings.Join(strings.Fields(c), " "))
 	}
 	s.current.Reset()
