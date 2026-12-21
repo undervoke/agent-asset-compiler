@@ -1,0 +1,20 @@
+min_version: 2.0.16
+glob_matcher: doublestar
+
+pre-commit:
+  parallel: false
+  jobs:
+    - name: gofmt
+      glob: "**/*.go"
+      run: gofmt -w -- {staged_files}
+      stage_fixed: true
+    # Without a glob, so that a commit that only deletes files is checked too.
+    - name: go-vet
+      run: go vet -tags compat ./...
+    - name: tsc
+      run: npm/node_modules/.bin/tsc -p npm --noEmit
+
+pre-push:
+  jobs:
+    - name: npm-package
+      run: out="$(mktemp -d)" && trap 'rm -rf "$out"' EXIT && node npm/pack.mjs 0.0.0 "$out"

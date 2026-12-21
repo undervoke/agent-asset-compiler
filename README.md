@@ -32,6 +32,8 @@ runs every case against the installed harnesses and tmux, each with its own home
 - `APK_CURSOR_SDK`, the directory of an installed `@cursor/sdk`, runs the offline cases. They show that the adapter fits the SDK, not what a model sees, so they never set `verified_version`.
 - `APK_CURSOR_LIVE`, a model ID, and `CURSOR_API_KEY` also run the live case, which makes paid calls.
 
+No hook runs these cases, so run them after a harness update and before a release. The hooks that `lefthook install` sets up need `npm ci` in `npm`; they vet and type-check a commit, and build the npm package for every platform before a push.
+
 ## Example
 
 ```go
