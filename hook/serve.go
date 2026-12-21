@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/undervoke/agent-protocol-kit/session"
 	"github.com/undervoke/agent-protocol-kit/tool"
@@ -142,6 +143,10 @@ func encode(event Event, native payload, reply Reply) any {
 // encodeClaude also serves Codex, which adopted the same format but grants
 // permission only in answer to its PermissionRequest.
 func encodeClaude(event Event, native payload, reply Reply) object {
+	// Codex runs the call when a denial gives no reason.
+	if event.Harness == "codex" && reply.Decision == Deny && strings.TrimSpace(reply.Reason) == "" {
+		reply.Reason = "denied by a hook"
+	}
 	output := object{"hookEventName": native.HookEventName}
 	switch {
 	case event.Permission && reply.Decision == Approve:

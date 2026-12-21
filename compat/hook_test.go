@@ -154,13 +154,16 @@ func (l launch) additions(t *testing.T) {
 	}
 }
 
-// decisions checks that a denial stops the call and tells the agent why.
+// deny checks that a denial stops the call and tells the agent why, and that
+// one that does not say why stops it too.
 func (l launch) deny(t *testing.T) {
-	r := l.rig(t)
-	r.m.script = []reply{l.tool("touch " + r.home + "/ran"), {Text: "one"}}
-	l.start(r, r.bind(l.surface, map[hook.Name]hook.Reply{hook.BeforeTool: {Decision: hook.Deny, Reason: "DENY-WHY"}}))
-	if !r.m.has(1, "DENY-WHY") || r.exists("ran") {
-		t.Errorf("ran: %v, reason: %s", r.exists("ran"), r.m.around(1, "DENY-WHY"))
+	for _, reason := range []string{"DENY-WHY", " "} {
+		r := l.rig(t)
+		r.m.script = []reply{l.tool("touch " + r.home + "/ran"), {Text: "one"}}
+		l.start(r, r.bind(l.surface, map[hook.Name]hook.Reply{hook.BeforeTool: {Decision: hook.Deny, Reason: reason}}))
+		if !r.m.has(1, reason) || r.exists("ran") {
+			t.Errorf("ran: %v, reason: %s", r.exists("ran"), r.m.around(1, reason))
+		}
 	}
 }
 
