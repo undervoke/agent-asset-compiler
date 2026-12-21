@@ -54,12 +54,21 @@ func recheckOpenCode(ctx context.Context, c session.Connection, r *Receipt) erro
 		r.set(Accepted, "the session delivered "+r.NativeID)
 		return nil
 	}
-	_, inbox, err := openCode(ctx, c, http.MethodGet, "/inbox", nil)
+	status, answer, err := openCode(ctx, c, http.MethodGet, "/inbox", nil)
 	if err != nil {
 		return err
 	}
-	if bytes.Contains(inbox, []byte(`"`+r.NativeID+`"`)) {
-		r.set(Accepted, "the session inbox holds "+r.NativeID)
+	if status >= 300 {
+		return fmt.Errorf("the session inbox answered %d %s", status, answer)
+	}
+	var inbox struct{ Data []struct{ ID string } }
+	if err := json.Unmarshal(answer, &inbox); err != nil {
+		return err
+	}
+	for _, waiting := range inbox.Data {
+		if waiting.ID == r.NativeID {
+			r.set(Accepted, "the session inbox holds "+r.NativeID)
+		}
 	}
 	return nil
 }
