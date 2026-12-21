@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+
+	"github.com/undervoke/agent-protocol-kit/internal/host"
 )
 
 // Desktop is the macOS application that owns interactive threads. Its own App
@@ -29,12 +31,37 @@ type Client struct {
 	encoder *json.Encoder
 	decoder *json.Decoder
 	stdin   io.Closer
+	state   string // directory to remove with the process
 	next    int
+}
+
+// Probe starts an App Server that only answers questions. It keeps its
+// databases in a directory of its own and leaves plugins alone, so that in a
+// CODEX_HOME that Codex has opened before no file changes, not even beside a
+// running Codex Desktop.
+func Probe(ctx context.Context, dir string, env []string, options ...string) (*Client, error) {
+	state, err := os.MkdirTemp("", "apk-codex-")
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, Executable, append([]string{"app-server", "--listen", "stdio://", "--disable", "plugins"}, options...)...)
+	cmd.Dir, cmd.Env = dir, append(env, "CODEX_SQLITE_HOME="+state)
+	c, err := start(cmd)
+	if err != nil {
+		os.RemoveAll(state)
+		return nil, err
+	}
+	c.state = state
+	return c, nil
 }
 
 func Start(ctx context.Context, executable string, env []string) (*Client, error) {
 	cmd := exec.CommandContext(ctx, executable, "app-server", "--listen", "stdio://")
 	cmd.Env = append(os.Environ(), env...)
+	return start(cmd)
+}
+
+func start(cmd *exec.Cmd) (*Client, error) {
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -62,9 +89,10 @@ func Start(ctx context.Context, executable string, env []string) (*Client, error
 
 // Close ends the process this client started.
 func (c *Client) Close() {
-	c.stdin.Close()
-	c.cmd.Process.Kill()
-	c.cmd.Wait()
+	host.Stop(c.cmd, c.stdin)
+	if c.state != "" {
+		os.RemoveAll(c.state)
+	}
 }
 
 // Call sends one request and decodes its result, skipping notifications.

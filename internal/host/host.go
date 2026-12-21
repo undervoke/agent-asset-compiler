@@ -5,10 +5,13 @@ package host
 import (
 	"encoding/csv"
 	"fmt"
+	"io"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Rows reads a rectangular tab-separated table below its header.
@@ -88,3 +91,12 @@ func Locate(rows [][]string, contract, harness, name string, roots Roots) (strin
 }
 
 var filePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// Stop ends a process that finishes when its input ends. A killed one would
+// leave its temporary files behind.
+func Stop(cmd *exec.Cmd, stdin io.Closer) {
+	stdin.Close()
+	kill := time.AfterFunc(2*time.Second, func() { cmd.Process.Kill() })
+	defer kill.Stop()
+	cmd.Wait()
+}

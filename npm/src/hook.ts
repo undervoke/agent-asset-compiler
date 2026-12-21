@@ -81,6 +81,26 @@ export function resolve(surface: Surface, scope: Scope, name: string, roots: Roo
   return call("hook.resolve", { surface, scope, name, roots });
 }
 
+/** Whether a harness runs an installed hook for one event. */
+export interface Readiness {
+  event: Name;
+  /** `unknown` never means that the hook will not run. */
+  state: "ready" | "not_ready" | "unknown";
+  /** What keeps the hook from running, what is not known, or what a ready state rests on. */
+  reason?: string;
+}
+
+/**
+ * Reports whether a session that starts in `cwd` runs a binding that was
+ * installed for a scope, or without one, a binding loaded with
+ * `Registration.flag`. It grants no trust. It reads what the harness saved, so
+ * it cannot see trust given for one session only, launch options that leave
+ * hooks out, or a policy an administrator set elsewhere than in a file.
+ */
+export function check(surface: Surface, scope: Scope | undefined, binding: Binding, roots: Roots, cwd: string): Promise<Readiness[]> {
+  return call("hook.check", { surface, scope, binding, roots, cwd });
+}
+
 /**
  * Answers one hook invocation: reads the event from stdin and writes the reply
  * to stdout. When it rejects it wrote nothing, and the command should exit

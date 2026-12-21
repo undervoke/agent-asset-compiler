@@ -161,6 +161,15 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	}) (any, error) {
 		return hook.Resolve(p.Surface, p.Scope, p.Name, p.Roots)
 	}),
+	"hook.check": method(func(c call, p struct {
+		Surface session.Surface
+		Scope   string
+		Binding hook.Binding
+		Roots   host.Roots
+		CWD     string
+	}) (any, error) {
+		return hook.Check(c, p.Surface, p.Scope, p.Binding, p.Roots, p.CWD)
+	}),
 	"hook.serve": method(func(c call, p struct {
 		Surface session.Surface
 		Input   string

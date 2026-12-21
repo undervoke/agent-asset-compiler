@@ -64,5 +64,11 @@ func startCodex(r *rig) session.Identity {
 		t.Fatal(err)
 	}
 	r.m.call(0)
+	// An App Server that ends during a turn interrupts it, and the thread then
+	// keeps its queue until the user goes on.
+	r.wait("the turn to finish", func() bool {
+		var turns struct{ Data []struct{ Status string } }
+		return client.Call("thread/turns/list", map[string]any{"threadId": started.Thread.ID}, &turns) == nil && len(turns.Data) > 0 && turns.Data[0].Status == "completed"
+	})
 	return session.Identity{Harness: "codex", ID: started.Thread.ID}
 }
