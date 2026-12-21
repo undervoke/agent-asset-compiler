@@ -54,11 +54,13 @@ func (p *planner) claudeShown(r Rule, worker bool) Result {
 	case r.Builtin == "grep" || r.Builtin == "glob":
 		return Result{Limits: []string{"recent versions offer it only to a worker that lists it in --tools"}}
 	}
-	return shownByHiding
+	return shownByHiding()
 }
 
 // shownByHiding reports a shown built-in whose siblings are hidden one by one.
-var shownByHiding = Result{Mechanism: "the other common built-ins are hidden", Limits: []string{otherBuiltins}}
+func shownByHiding() Result {
+	return Result{Mechanism: "the other common built-ins are hidden", Limits: []string{otherBuiltins}}
+}
 
 const otherBuiltins = "built-ins without a common name stay visible"
 
@@ -77,7 +79,7 @@ func (p *planner) openCode(r Rule) Result {
 		if r.Server != "" {
 			return p.shownByInventory(r)
 		}
-		return shownByHiding
+		return shownByHiding()
 	}
 	if limits := p.widens(r); limits != nil {
 		return Result{Limits: limits}
@@ -113,7 +115,7 @@ func (p *planner) codex(r Rule) Result {
 	words, isPrefix := prefix(r.Command)
 	switch {
 	case r.Effect == Show:
-		return shownByHiding
+		return shownByHiding()
 	case r.Command != "" && !isPrefix:
 		return Result{Limits: []string{"Codex Desktop rules match whole leading words only"}}
 	case r.Command != "":
@@ -206,7 +208,7 @@ func (p *planner) pi(r Rule) Result {
 	default:
 		p.set("mcp", "hidden", append(slices.Clone(entry), "toolExposure", "*")...)
 		p.set("mcp", "codemode", append(slices.Clone(entry), "toolExposure", r.Tool)...)
-		result.Limits = []string{"the tool is reached through codemode, whatever exposure its server has"}
+		result.Limits = []string{"the tool is reached through codemode, whatever exposure its server has, unless Reach names another path"}
 	}
 	return result
 }

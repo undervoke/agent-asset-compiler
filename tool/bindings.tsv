@@ -8,6 +8,8 @@ user_settings	codex	path	home	.codex/config.toml
 user_settings	pi	path	pi_coding_agent_dir	settings.json
 user_settings	pi	path	home	.pi/agent/settings.json
 user_settings	antigravity	path	home	.gemini/antigravity-cli/settings.json
+user_mcp	claude-code	path	claude_config_dir	.claude.json
+user_mcp	claude-code	path	home	.claude.json
 user_mcp	pi	path	pi_coding_agent_dir	mcp.json
 user_mcp	pi	path	home	.pi/agent/mcp.json
 user_mcp	antigravity	path	home	.gemini/config/mcp_config.json
@@ -17,5 +19,6 @@ project_settings	claude-code	path	project	.claude/settings.json
 project_settings	opencode	path	project	opencode.json
 project_settings	codex	path	project	.codex/config.toml
 project_settings	pi	path	project	.pi/settings.json
+project_mcp	claude-code	path	project	.mcp.json
 project_mcp	pi	path	project	.pi/mcp.json
 project_rules	codex	path	project	.codex/rules/{name}.rules

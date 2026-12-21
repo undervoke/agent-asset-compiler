@@ -217,10 +217,13 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	}),
 	"tool.expose": method(func(_ call, p struct {
 		Surface  session.Surface
-		Exposure struct{ Show, Hide []target }
-		Servers  []tool.Server
+		Exposure struct {
+			Show, Hide []target
+			Reach      []tool.Access
+		}
+		Servers []tool.Server
 	}) (any, error) {
-		return plan(tool.Expose(p.Surface, tool.Exposure{Show: targets(p.Exposure.Show), Hide: targets(p.Exposure.Hide)}, p.Servers))
+		return plan(tool.Expose(p.Surface, tool.Exposure{Show: targets(p.Exposure.Show), Hide: targets(p.Exposure.Hide), Reach: p.Exposure.Reach}, p.Servers))
 	}),
 	"tool.permit": method(func(_ call, p struct {
 		Surface session.Surface
@@ -234,6 +237,12 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 		Condition tool.Condition
 	}) (any, error) {
 		return p.Result.Under(p.Condition), nil
+	}),
+	"tool.through": method(func(_ call, p struct {
+		Result    tool.Result
+		Condition tool.Condition
+	}) (any, error) {
+		return p.Result.Through(p.Condition), nil
 	}),
 	"tool.resolve": method(func(_ call, p struct {
 		Surface           session.Surface

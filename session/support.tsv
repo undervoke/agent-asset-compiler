@@ -323,6 +323,15 @@ tool_exposure	show_mcp	cursor-sdk	unsupported	""	""	the SDK has no filter for MC
 tool_exposure	show_mcp	antigravity-acp	native	""	1.6.1	servers in mcp_config.json only
 tool_exposure	show_mcp	claude-stream-json	adapter	""	2.1.353	""
 tool_exposure	show_mcp	pi-rpc	native	""	1.10.0	""
+tool_exposure	reach	opencode	native	""	2.5.1	not searched
+tool_exposure	reach	antigravity-cli	native	""	1.6.1	not scripted
+tool_exposure	reach	claude-code	native	""	2.1.353	not scripted
+tool_exposure	reach	codex-desktop	native	""	0.179.0-alpha.5.1	the model decides which paths there are; checked with the bundled CLI, not Codex Desktop
+tool_exposure	reach	pi	native	""	1.10.0	""
+tool_exposure	reach	cursor-sdk	unsupported	""	""	""
+tool_exposure	reach	antigravity-acp	native	""	1.6.1	not scripted; servers in mcp_config.json only
+tool_exposure	reach	claude-stream-json	native	""	2.1.353	not scripted
+tool_exposure	reach	pi-rpc	native	""	1.10.0	""
 tool_permission	allow	opencode	native	""	2.5.1	""
 tool_permission	allow	antigravity-cli	native	""	1.6.1	""
 tool_permission	allow	claude-code	native	""	2.1.353	""

@@ -59,15 +59,29 @@ export type GuardRule = Target & { effect: Rule["effect"] | "allowed" | "asked";
 export interface Exposure {
   show?: Target[];
   hide?: Target[];
+  /** Limits the ways to the tools of a server that stay visible. */
+  reach?: Access[];
 }
 
-/** A value for a file or object the caller owns. A list adds to the list already there, and any other value replaces it. */
+/**
+ * A way the model gets to an MCP tool: `declared` puts its definition in every
+ * request, `searched` leaves the definition for the model to look up, and
+ * `scripted` lets a program of the model call it, in codemode of Pi, execute of
+ * OpenCode or exec of Codex.
+ */
+export type Path = "declared" | "searched" | "scripted";
+
+/** Asks to leave only these paths to the tools of a server open. */
+export type Access = Target & { paths: Path[] };
+
+/** A value for a file or object the caller owns. A list adds to the list already there unless `replace` is set, and any other value replaces it. */
 export interface Setting {
   /** A file that `resolve` locates, or the options object of the Cursor SDK. */
   file: "settings" | "mcp" | "rules" | "agent_options";
   /** Missing means the whole file. */
   key?: string[];
   value: unknown;
+  replace?: boolean;
 }
 
 /** How a surface can honor the requests. */
@@ -81,7 +95,7 @@ export interface Plan {
 }
 
 export type Result = Target & {
-  effect: Rule["effect"] | "show" | "hide";
+  effect: Rule["effect"] | "show" | "hide" | "reach";
   reason?: string;
   /** What makes the harness honor the request. Missing means nothing does, and `limits` tells why. */
   mechanism?: string;
@@ -99,6 +113,8 @@ export type Result = Target & {
    * the one for a launch.
    */
   resolutions?: Resolution[];
+  /** The paths that stay open for a `reach` by how the session is launched. `through` picks those for a launch. */
+  reached?: Reached[];
 };
 
 /**
@@ -121,6 +137,18 @@ export interface Resolution {
   /** The version a call was made on. Missing for what only documentation says. */
   verified_version?: string;
   /** What an unknown outcome depends on. */
+  needs?: string[];
+  note?: string;
+}
+
+/** The paths that stay open under a condition. */
+export interface Reached {
+  /** The values that lead to these paths. Missing means any launch. */
+  when?: Record<string, string[]>;
+  /** Empty means the model does not find the tool. Null when `needs` tells what they depend on. */
+  paths: Path[] | null;
+  /** The version the paths were tried on. */
+  verified_version?: string;
   needs?: string[];
   note?: string;
 }
@@ -155,6 +183,14 @@ export function permit(surface: Surface, rules: Rule[], servers?: Server[]): Pro
  */
 export function under(result: Result, condition: Condition): Promise<Resolution> {
   return call("tool.under", { result, condition });
+}
+
+/**
+ * Returns the paths that stay open in a session launched under the condition,
+ * whose names and values are in tool/access.tsv.
+ */
+export function through(result: Result, condition: Condition): Promise<Reached> {
+  return call("tool.through", { result, condition });
 }
 
 /** Returns the path of a `Setting.file`. The name is that of a rules file. */

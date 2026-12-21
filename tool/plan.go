@@ -12,13 +12,14 @@ import (
 	"github.com/undervoke/agent-protocol-kit/session"
 )
 
-// Effect is what a caller wants for a target. Hide and Show decide what the
-// model can discover, and the others what happens to a call.
+// Effect is what a caller wants for a target. Hide, Show and Reach decide what
+// the model can discover, and the others what happens to a call.
 type Effect string
 
 const (
-	Show Effect = "show"
-	Hide Effect = "hide"
+	Show  Effect = "show"
+	Hide  Effect = "hide"
+	Reach Effect = "reach"
 
 	// Allow runs a call without asking for permission.
 	Allow Effect = "allow"
@@ -46,16 +47,19 @@ type Rule struct {
 type Exposure struct {
 	Show []Target `json:"show,omitempty"`
 	Hide []Target `json:"hide,omitempty"`
+	// Reach limits the ways to the tools of a server that stay visible.
+	Reach []Access `json:"reach,omitempty"`
 }
 
 // Setting is a value for a file or object the caller owns. A list adds to the
-// list already there, and any other value replaces it.
+// list already there unless Replace is set, and any other value replaces it.
 type Setting struct {
 	// File is "settings", "mcp" or "rules", which Resolve locates, or
 	// "agent_options" for the options object of the Cursor SDK.
-	File  string   `json:"file"`
-	Key   []string `json:"key,omitempty"` // empty means the whole file
-	Value any      `json:"value"`
+	File    string   `json:"file"`
+	Key     []string `json:"key,omitempty"` // empty means the whole file
+	Value   any      `json:"value"`
+	Replace bool     `json:"replace,omitempty"`
 }
 
 //go:embed bindings.tsv
@@ -97,6 +101,9 @@ type Result struct {
 	// launched, or a stricter one of the request that covers all of its target.
 	// Under picks the one for a launch.
 	Resolutions []Resolution `json:"resolutions,omitempty"`
+	// Reached are the paths that stay open for a Reach by how the session is
+	// launched. Through picks those for a launch.
+	Reached []Reached `json:"reached,omitempty"`
 }
 
 type planner struct {
@@ -107,6 +114,9 @@ type planner struct {
 	servers  []Server // under registered names, as in rules
 	rules    []Rule
 	applied  map[Rule]string // the mechanism of each rule of Permit
+	shown    []Target        // tools whose servers show no other
+	reaches  []Target        // of every Reach
+	opened   []Target        // of the Reaches that are honored
 	flags    []string        // order of lists
 	lists    map[string][]string
 	policy   strings.Builder // Codex command rules
@@ -159,6 +169,7 @@ func Expose(surface session.Surface, exposure Exposure, servers []Server) (Plan,
 		p.add(rules[i], result)
 		if result.Mechanism != "" && result.Mechanism != visible {
 			narrowed[r.Server] = true
+			p.shown = append(p.shown, r.Target)
 		}
 	}
 	for _, server := range slices.Sorted(maps.Keys(narrowed)) {
@@ -171,6 +182,7 @@ func Expose(surface session.Surface, exposure Exposure, servers []Server) (Plan,
 	for i, r := range p.rules[len(exposure.Show):] {
 		p.add(rules[len(exposure.Show)+i], p.expose(r))
 	}
+	p.reachAll(exposure.Reach, servers)
 	return p.finish(), nil
 }
 
@@ -496,16 +508,21 @@ func (p *planner) add(r Rule, result Result) {
 	p.Results = append(p.Results, result)
 }
 
-// set adds a setting, joining lists for the same key.
+// set adds a setting. For a key that has one, it joins lists and replaces any
+// other value.
 func (p *planner) set(file string, value any, key ...string) {
 	added := reflect.ValueOf(value)
 	for i, s := range p.Settings {
-		if s.File == file && slices.Equal(s.Key, key) && added.Kind() == reflect.Slice {
-			p.Settings[i].Value = reflect.AppendSlice(reflect.ValueOf(s.Value), added).Interface()
-			return
+		if s.File != file || !slices.Equal(s.Key, key) {
+			continue
 		}
+		if added.Kind() == reflect.Slice {
+			value = reflect.AppendSlice(reflect.ValueOf(s.Value), added).Interface()
+		}
+		p.Settings[i].Value = value
+		return
 	}
-	p.Settings = append(p.Settings, Setting{file, key, value})
+	p.Settings = append(p.Settings, Setting{File: file, Key: key, Value: value})
 }
 
 // flag adds to the list a launch option takes.
