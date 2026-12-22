@@ -458,3 +458,21 @@ auto_compaction	every_model	cursor-sdk	unsupported	""	""	compacts by itself; no 
 auto_compaction	every_model	antigravity-acp	unsupported	""	""	only a variable for one launch
 auto_compaction	every_model	claude-stream-json	native	""	2.1.353	""
 auto_compaction	every_model	pi-rpc	native	""	1.10.0	one distance from the end of each window
+compact_now	request	opencode	unsupported	""	""	not an idle worker that CompactNow drives
+compact_now	request	antigravity-cli	unsupported	""	""	not an idle worker that CompactNow drives
+compact_now	request	claude-code	unsupported	""	""	not an idle worker that CompactNow drives
+compact_now	request	codex-desktop	unsupported	""	""	not an idle worker that CompactNow drives
+compact_now	request	pi	unsupported	""	""	not an idle worker that CompactNow drives
+compact_now	request	cursor-sdk	native	""	1.6.1	Open the agent with the intended model and an APK-readable local store; call from the process that owns the agent. Verified with a loopback backend.
+compact_now	request	antigravity-acp	unsupported	""	1.6.2	ACP can run /compact as ordinary input after reopening a saved session, making a model call and writing an extra turn. No dedicated compaction request was found.
+compact_now	request	claude-stream-json	native	""	2.1.355	Launch with stream-JSON input/output and slash commands enabled; keep session persistence enabled and use the worker's configuration directory.
+compact_now	request	pi-rpc	native	""	1.11.0	Launch with session persistence enabled and point the store at the worker's session directory. Configure a model with credentials, or select one by provider/model in the request.
+compact_now	model	opencode	unsupported	""	""	""
+compact_now	model	antigravity-cli	unsupported	""	""	""
+compact_now	model	claude-code	unsupported	""	""	""
+compact_now	model	codex-desktop	unsupported	""	""	""
+compact_now	model	pi	unsupported	""	""	""
+compact_now	model	cursor-sdk	unsupported	""	""	Choose the model when opening the agent; a model in the request must match that configuration.
+compact_now	model	antigravity-acp	unsupported	""	""	""
+compact_now	model	claude-stream-json	native	""	2.1.355	set_model validates the model with a request of its own
+compact_now	model	pi-rpc	native	""	1.11.0	set_model takes provider and modelId

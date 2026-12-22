@@ -7,7 +7,7 @@ This is a personal project: it covers what my own tools need, and the API may ch
 | Package | What it does |
 |---|---|
 | `session` | Identifies the current session, connects to another, and lists, reads and transfers saved ones |
-| `message` | Sends a message into a session and wakes it when idle |
+| `message` | Sends a message into a session, wakes it when idle, and compacts a saved conversation now |
 | `skill` | Compiles one skill for each agent and finds where to install it |
 | `hook` | Runs one command on tool, session start and stop events |
 | `tool` | Names tools the same way everywhere and hides, allows, asks about or denies them |

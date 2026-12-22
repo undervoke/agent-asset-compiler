@@ -72,7 +72,8 @@ func Serve(in io.Reader, out io.Writer) error {
 		s.mu.Lock()
 		s.running[f.ID] = cancel
 		s.mu.Unlock()
-		run := func() { s.run(call{s, each, f.ID}, f); cancel(nil) }
+		work := s.prepare(call{s, each, f.ID}, f)
+		run := func() { s.run(f.ID, work); cancel(nil) }
 		if ordered[f.Method] {
 			run()
 		} else {
@@ -81,9 +82,24 @@ func Serve(in io.Reader, out io.Writer) error {
 	}
 }
 
-func (s *server) run(c call, f frame) {
-	answer := frame{ID: f.ID}
-	result, err := s.invoke(c, f)
+func (s *server) prepare(c call, f frame) func() (any, error) {
+	switch f.Method {
+	case "worker.compact", "worker.compact.cancel":
+		// Reserve the attempt or mark cancel intent in frame order. The
+		// command and abort writes must run with the decoder free.
+		work, err := prepareCompaction(c, f)
+		if err != nil {
+			return func() (any, error) { return nil, err }
+		}
+		return work
+	default:
+		return func() (any, error) { return s.invoke(c, f) }
+	}
+}
+
+func (s *server) run(id int, work func() (any, error)) {
+	answer := frame{ID: id}
+	result, err := work()
 	if err == nil {
 		answer.Result, err = json.Marshal(result)
 	}
@@ -92,7 +108,7 @@ func (s *server) run(c call, f frame) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.running, f.ID)
+	delete(s.running, id)
 	s.out.Encode(answer)
 }
 

@@ -3,6 +3,8 @@
 package compat
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -33,11 +35,12 @@ func (r reply) used() int { return max(r.Used, 1) }
 // tools, such as title generation, are answered outside the script.
 type model struct {
 	*httptest.Server
-	t       *testing.T
-	mu      sync.Mutex
-	script  []reply
-	calls   []string
-	arrived chan int
+	t         *testing.T
+	mu        sync.Mutex
+	script    []reply
+	calls     []string
+	arrived   chan int
+	onSummary func(context.Context, []byte)
 }
 
 func newModel(t *testing.T) *model {
@@ -82,6 +85,16 @@ func (m *model) serve(w http.ResponseWriter, r *http.Request) {
 		m.other(w, r)
 		return
 	}
+	// Claude validates a set_model with a non-streaming request, which takes a
+	// JSON message rather than the event stream of a turn.
+	if strings.HasSuffix(r.URL.Path, "/messages") && !strings.Contains(string(body), `"stream":true`) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"id":"msg_v","type":"message","role":"assistant","model":%q,"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`, cmp.Or(requestedModel(body), "fake"))
+		return
+	}
+	if m.onSummary != nil && summarizes.Match(body) {
+		m.onSummary(r.Context(), body)
+	}
 	next, n := m.next(body)
 	if next.Args == nil {
 		next.Args = map[string]any{}
@@ -91,7 +104,16 @@ func (m *model) serve(w http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 		return
 	}
-	format(w, next, n)
+	format(w, next, n, cmp.Or(requestedModel(body), "fake"))
+}
+
+// requestedModel is the model a request asks for, which the answer names.
+func requestedModel(body []byte) string {
+	var request struct{ Model string }
+	if json.Unmarshal(body, &request) != nil {
+		return ""
+	}
+	return request.Model
 }
 
 // next returns the reply to a request, and its number among those of the agent.
@@ -146,7 +168,7 @@ func (m *model) other(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func wireFormat(path string) func(io.Writer, reply, int) {
+func wireFormat(path string) func(io.Writer, reply, int, string) {
 	switch {
 	case strings.HasSuffix(path, "/messages"):
 		return anthropic
@@ -168,13 +190,13 @@ func event(w io.Writer, name string, data map[string]any) {
 	fmt.Fprintf(w, "data: %s\n\n", body)
 }
 
-func anthropic(w io.Writer, r reply, n int) {
+func anthropic(w io.Writer, r reply, n int, model string) {
 	send := func(kind string, data map[string]any) {
 		data["type"] = kind
 		event(w, kind, data)
 	}
 	send("message_start", map[string]any{"message": map[string]any{
-		"id": fmt.Sprintf("msg_%d", n), "type": "message", "role": "assistant", "model": "fake", "content": []any{},
+		"id": fmt.Sprintf("msg_%d", n), "type": "message", "role": "assistant", "model": model, "content": []any{},
 		"stop_reason": nil, "usage": map[string]int{"input_tokens": r.used(), "output_tokens": 1}}})
 	stop, block, delta := "end_turn", map[string]any{"type": "text", "text": ""}, map[string]any{"type": "text_delta", "text": r.Text}
 	if r.Tool != "" {
@@ -190,7 +212,7 @@ func anthropic(w io.Writer, r reply, n int) {
 	send("message_stop", map[string]any{})
 }
 
-func chatCompletions(w io.Writer, r reply, n int) {
+func chatCompletions(w io.Writer, r reply, n int, _ string) {
 	delta, finish := map[string]any{"role": "assistant", "content": r.Text}, "stop"
 	if r.Tool != "" {
 		args, _ := json.Marshal(r.Args)
@@ -209,7 +231,7 @@ func chatCompletions(w io.Writer, r reply, n int) {
 	fmt.Fprint(w, "data: [DONE]\n\n")
 }
 
-func responses(w io.Writer, r reply, n int) {
+func responses(w io.Writer, r reply, n int, _ string) {
 	id := fmt.Sprintf("resp_%d", n)
 	item := map[string]any{"type": "message", "id": fmt.Sprintf("item_%d", n), "role": "assistant", "status": "completed",
 		"content": []any{map[string]any{"type": "output_text", "text": r.Text, "annotations": []any{}}}}
@@ -227,7 +249,7 @@ func responses(w io.Writer, r reply, n int) {
 		"usage": map[string]any{"input_tokens": r.used(), "output_tokens": 1, "total_tokens": r.used() + 1}}})
 }
 
-func gemini(w io.Writer, r reply, _ int) {
+func gemini(w io.Writer, r reply, _ int, _ string) {
 	part := map[string]any{"text": r.Text}
 	if r.Tool != "" {
 		part = map[string]any{"functionCall": map[string]any{"name": r.Tool, "args": r.Args}}

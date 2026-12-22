@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ type claudeRecord struct {
 	LogicalParent    string `json:"logicalParentUuid"`
 	Sidechain        bool   `json:"isSidechain"`
 	Meta             bool   `json:"isMeta"`
+	RowSource        string
 	CompactSummary   bool   `json:"isCompactSummary"`
 	APIError         bool   `json:"isApiErrorMessage"`
 	Prompt           string `json:"promptId"`
@@ -110,8 +112,32 @@ func readClaude(_ context.Context, dir, id, path string) (*transcript, error) {
 
 // claudeBranch returns the places of the records on the active branch.
 func claudeBranch(t *transcript, records []claudeRecord, places map[string][]int, leaf int) []int {
+	parent := func(i int) string { return cmp.Or(records[i].Parent, records[i].LogicalParent) }
+	branch := t.ancestry(leaf, places, parent)
+	boundary := -1
+	for i, r := range slices.Backward(records) {
+		if r.Type == "system" && r.Subtype == "compact_boundary" && r.UUID != "" && !r.Sidechain {
+			boundary = i
+			break
+		}
+	}
+	if boundary >= 0 && claudeLocalTail(records, branch, boundary) {
+		leaf := boundary
+		on := map[int]bool{boundary: true}
+		for i := boundary + 1; i < len(records); i++ {
+			if records[i].UUID == "" || records[i].Sidechain {
+				continue
+			}
+			parents := places[parent(i)]
+			before := sort.SearchInts(parents, i)
+			if before > 0 && on[parents[before-1]] {
+				on[i], leaf = true, i
+			}
+		}
+		branch = t.ancestry(leaf, places, parent)
+	}
 	on, answers := map[int]bool{}, map[string]bool{}
-	for _, i := range t.ancestry(leaf, places, func(i int) string { return cmp.Or(records[i].Parent, records[i].LogicalParent) }) {
+	for _, i := range branch {
 		on[i], answers[records[i].Message.ID] = true, true
 	}
 	// Calls made at once, and their results, are siblings: the branch passes
@@ -128,6 +154,37 @@ func claudeBranch(t *transcript, records []claudeRecord, places map[string][]int
 		}
 	}
 	return slices.Sorted(maps.Keys(on))
+}
+
+// Queued local commands can finish on the pre-compaction branch. A real new
+// input or response after the boundary instead makes that branch active.
+func claudeLocalTail(records []claudeRecord, branch []int, boundary int) bool {
+	local := false
+	for _, i := range branch {
+		if i == boundary {
+			return false
+		}
+		if i < boundary {
+			continue
+		}
+		r := records[i]
+		switch {
+		case r.Type == "system" && r.Subtype == "local_command", r.Type == "user" && claudeLocalCommand(r):
+			local = true
+		case r.Type == "attachment" && r.Attachment.Type != "queued_command":
+		default:
+			return false
+		}
+	}
+	return local
+}
+
+func claudeLocalCommand(r claudeRecord) bool {
+	if r.CompactSummary || !r.Meta && r.RowSource != "local" {
+		return false
+	}
+	text := claudeText(r.Message.Content)
+	return strings.HasPrefix(text, "<local-command-") || strings.HasPrefix(text, "<command-name>")
 }
 
 var claudeInterruptions = []string{"[Request interrupted by user]", "[Request interrupted by user for tool use]"}
@@ -172,7 +229,7 @@ func (t *transcript) claudeSystem(r claudeRecord, record *Record) {
 		one.at++
 		one.anchor, one.Retained = r.Compact.Messages.Anchor, r.Compact.Messages.UUIDs
 		if one.Retained == nil && r.Compact.Segment.Tail != "" {
-			one.Retained = t.segment(r.Compact.Segment.Head, r.Compact.Segment.Tail)
+			t.keepSegment(one, r.Compact.Segment.Head, r.Compact.Segment.Tail)
 		}
 	case strings.Contains(r.Subtype, "compact"):
 		t.limit("records of type %s are not interpreted, so the context can hold more than the model gets", r.Subtype)
@@ -236,21 +293,24 @@ func (t *transcript) unanswered() {
 	}
 }
 
-// segment returns the records from head to tail.
-func (t *transcript) segment(head, tail string) (ids []string) {
+// keepSegment records the preserved range and any break in its parent chain.
+func (t *transcript) keepSegment(one *compaction, head, tail string) {
 	for id := tail; id != ""; {
 		i, found := t.after(id)
 		if !found {
+			one.missing = append(one.missing, "retained segment is missing record "+id)
 			break
 		}
-		ids = append(ids, id)
+		one.Retained = append(one.Retained, id)
 		if id == head {
 			break
 		}
 		id = t.records[i-1].Parent
+		if id == "" && head != "" {
+			one.missing = append(one.missing, "retained segment does not reach its first record "+head)
+		}
 	}
-	slices.Reverse(ids)
-	return ids
+	slices.Reverse(one.Retained)
 }
 
 // queue follows the inputs that wait in a session.

@@ -1,7 +1,8 @@
 /** Injects input into agent sessions and reports what is known about its acceptance. */
 import { randomUUID } from "node:crypto";
 import { call, Ended, writers, type CallOptions } from "./rpc.js";
-import type { Capability, Connection, HostOptions, Surface } from "./session.js";
+import { read, type Capability, type Compaction, type Connection, type HostOptions, type Selection, type Surface } from "./session.js";
+import type { Run, SummarizingAgent, SummaryRun } from "./message/cursor.mjs";
 
 /** Whom the agent sees as the author: the user, or input marked as not typed by the user. */
 export type Kind = "user" | "synthetic";
@@ -46,6 +47,36 @@ export interface UnsupportedKindError extends Error {
 /** Rejects a message before it is sent: the session has no open route. */
 export interface NotConnectableError extends Error {
   code: "not_connectable";
+}
+
+/** What became of one compaction request. */
+export type CompactOutcome = "completed" | "nothing_to_compact" | "failed" | "cancelled" | "unknown";
+
+/** Asks a worker to compact its saved conversation now. */
+export interface CompactAsk {
+  /** The model to write the summary, as `model.list` names it (provider/id for Pi). Empty keeps the worker's model. */
+  model?: string;
+  /** Locates the saved conversation. All turns count; `retry` is rejected. */
+  session: Selection;
+}
+
+/** What became of one compaction request, and what it stored. */
+export interface Compacted {
+  outcome: CompactOutcome;
+  /** Evidence for the outcome. */
+  reason?: string;
+  /** The session holds records it did not hold before, which can happen also after a failure or a cancel. */
+  changed: boolean;
+  /** A new compaction is stored whose summary and retained messages restore the effective context. */
+  transfer_ready: boolean;
+  /** The new compaction, when one was stored. */
+  compaction?: Compaction;
+  /** The harness trimmed the transcript instead of letting a model summarize it. */
+  fallback?: boolean;
+  /** Evidence of model selection or configuration. */
+  model_selected?: string;
+  /** What this attempt could not guarantee. */
+  limits: string[];
 }
 
 /**
@@ -107,15 +138,16 @@ class Worker {
   constructor(id: number, stdin: WorkerOptions["stdin"]) {
     this.#id = id;
     writers.set(id, async (line: string) => {
-      const turn = this.#turn!;
-      if (turn.stopped) return { failed: "stopped before it was written" };
+      const { id, uuid } = JSON.parse(line);
+      const turn = this.#turn?.id === (uuid ?? id) ? this.#turn : undefined;
+      if (turn?.stopped) return { failed: "stopped before it was written" };
       if (!stdin.writable) return { failed: "the stdin of the worker is closed" };
-      turn.begun = true;
+      if (turn) turn.begun = true;
       try {
         const error = await new Promise<Error | null | undefined>((done) => stdin.write(line, done));
         return error ? { failed: error.message, begun: true } : {};
       } finally {
-        turn.end();
+        turn?.end();
       }
     });
   }
@@ -131,7 +163,7 @@ class Worker {
   async inject(message: Message, { signal }: CallOptions = {}): Promise<Receipt> {
     signal?.throwIfAborted();
     if (this.#closed) throw this.#closed;
-    const turn = new Turn();
+    const turn = new Turn(message.id || randomUUID());
     const abort = () => turn.stop(signal!.reason);
     signal?.addEventListener("abort", abort);
     this.#turns.add(turn);
@@ -150,7 +182,7 @@ class Worker {
     try {
       if (turn.stopped) return await turn.refused;
       this.#turn = turn;
-      const receipt = await submit("worker.inject", { worker: this.#id }, message, turn.canceled.signal);
+      const receipt = await submit("worker.inject", { worker: this.#id }, { ...message, id: turn.id }, turn.canceled.signal);
       if (!turn.begun) throw new Error(receipt.evidence); // Go ended before it asked for the write
       return receipt;
     } finally {
@@ -163,6 +195,22 @@ class Worker {
     return call("worker.recheck", { worker: this.#id, receipt });
   }
 
+  /**
+   * Asks the idle worker to compact its saved conversation now and waits until
+   * the harness settles the attempt or the signal aborts, which leaves the
+   * outcome unknown. It reads the session before and after, and reports what
+   * was stored apart from the outcome. The caller owns the worker, its auth,
+   * budget, timeout and retries.
+   */
+  compact(ask: CompactAsk, { signal }: CallOptions = {}): Promise<Compacted> {
+    return call("worker.compact", { worker: this.#id, ask }, { signal });
+  }
+
+  /** Asks the harness to abandon the compaction that `compact` waits for. It writes nothing when none waits. */
+  cancelCompaction({ signal }: CallOptions = {}): Promise<void> {
+    return call("worker.compact.cancel", { worker: this.#id }, { signal });
+  }
+
   /** Reads one line of the worker's stdout. */
   observe(line: string): Promise<void> {
     return call("worker.observe", { worker: this.#id, line });
@@ -170,8 +218,7 @@ class Worker {
 
   /**
    * Forgets the worker, whose process the caller still owns. It settles every
-   * `inject` that waits, so call it when the process ends: the outcome of a
-   * written message stays unknown.
+   * `inject` or `compact` that waits. A written command can still finish.
    */
   async close(): Promise<void> {
     writers.delete(this.#id);
@@ -187,6 +234,8 @@ class Worker {
 // could then arrive in the turn of a later message. After that Go returns the
 // receipt it has.
 class Turn {
+  constructor(readonly id: string) {}
+
   begun = false;
   stopped = false;
   canceled = new AbortController();
@@ -200,4 +249,39 @@ class Turn {
     this.stopped = true;
     this.#refuse(reason);
   }
+}
+
+/**
+ * Asks an agent of the Cursor SDK to compact its saved conversation now, from
+ * the process that owns the agent. The SDK keeps the run in that process, so
+ * this reads the session before and after and lets Go judge what was stored.
+ * If supplied, `ask.model` must match the agent's configured model.
+ * `run` is the agent's latest run, or undefined. The signal cancels
+ * the summary run.
+ */
+export async function compactCursor<R extends SummaryRun>(
+  agent: SummarizingAgent<R>, run: Run | undefined, ask: CompactAsk, { signal }: CallOptions = {},
+): Promise<Compacted> {
+  if (ask.session.retry) {
+    throw new Error("compaction covers the whole session; input exclusion is only available when reading or transferring");
+  }
+  const model = agent.model?.id;
+  if (ask.model && ask.model !== model) {
+    throw new Error(`open the Cursor SDK agent with model ${ask.model} before compacting (configured model: ${model || "none"})`);
+  }
+  const selection = { ...ask.session, id: ask.session.id || agent.agentId, unfinished: true };
+  if (selection.store.surface !== "cursor-sdk" || selection.id !== agent.agentId) {
+    throw new Error(`the saved session must belong to Cursor SDK agent ${agent.agentId}`);
+  }
+  const before = await read(selection, { signal });
+  const { compact } = await import("./message/cursor.mjs");
+  const raw = await compact(agent, run, { signal });
+  const after = await read(selection);
+  return call("compact.judge", {
+    before, after,
+    signals: {
+      outcome: raw.outcome, reason: raw.reason, fallback: raw.fallback ?? false,
+      model_selected: model ? `the agent is configured with model ${model}` : "",
+    },
+  });
 }

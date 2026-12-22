@@ -199,8 +199,8 @@ func (c *cursorReader) read(state wire.Message) {
 	for i, reference := range state.All(8) {
 		c.turnOf(i, reference)
 	}
-	if state.Has(6) || state.Has(11) || state.Has(13) {
-		prompt = c.compacted(prompt, c.summaries(state))
+	if summaries := c.summaries(state); len(summaries) > 0 {
+		prompt = c.compacted(prompt, summaries)
 	}
 	c.compare(prompt)
 }
@@ -212,8 +212,10 @@ func (c *cursorReader) prompt(references [][]byte) (prompt []Record) {
 			Role    Role
 			Content json.RawMessage
 		}
-		if json.Unmarshal(c.blobs[hex.EncodeToString(reference)], &m) != nil {
-			c.unread("part %x of the checkpoint is missing or cannot be read", reference)
+		if json.Unmarshal(c.blobs[hex.EncodeToString(reference)], &m) != nil || m.Role == "" {
+			missing := fmt.Sprintf("prompt message %x is missing or cannot be read", reference)
+			c.contextMissing = append(c.contextMissing, missing)
+			c.unread("%s", missing)
 			continue
 		}
 		r := Record{ID: fmt.Sprintf("prompt#%d", i), Kind: MessageRecord, Role: m.Role, Parts: claudeParts(m.Content), index: -1}
@@ -230,14 +232,15 @@ func (c *cursorReader) prompt(references [][]byte) (prompt []Record) {
 	return prompt
 }
 
-// summaries returns the texts that the checkpoint has for what it compacted,
-// the latest first.
-func (c *cursorReader) summaries(state wire.Message) (texts []string) {
+type cursorSummary struct {
+	id, text string
+}
+
+// summaries returns the checkpoint's summary references, latest first.
+func (c *cursorReader) summaries(state wire.Message) (summaries []cursorSummary) {
 	add := func(reference []byte, field int) {
 		m, _ := c.follow(reference)
-		if text := strings.TrimSpace(m.String(field)); text != "" {
-			texts = append(texts, text)
-		}
+		summaries = append(summaries, cursorSummary{"summary:" + hex.EncodeToString(reference), strings.TrimSpace(m.String(field))})
 	}
 	if state.Has(6) {
 		add(state.Bytes(6), 1)
@@ -245,48 +248,59 @@ func (c *cursorReader) summaries(state wire.Message) (texts []string) {
 	for _, reference := range slices.Backward(append(state.All(13), state.All(11)...)) {
 		add(reference, 2)
 	}
-	return texts
+	return summaries
 }
 
 // compacted adds the compaction and returns the prompt without its summary. The
 // prompt has the summary among its messages, but does not tell which one it is.
-func (c *cursorReader) compacted(prompt []Record, summaries []string) []Record {
-	one := c.summarize(Record{ID: "summary"}, "")
+func (c *cursorReader) compacted(prompt []Record, summaries []cursorSummary) []Record {
+	from, matched := holding(prompt, summaries)
+	one := c.summarize(Record{ID: from.id}, "")
 	c.limit("where the summary replaced earlier messages is not stored, so its place among the records is a guess")
 	summary := Record{ID: one.ID, Kind: SummaryRecord, Role: UserRole, Synthetic: true, index: -1}
 	at, rest := 0, prompt
-	if len(summaries) > 0 {
-		one.State, one.Summary = ReadableSummary, summaries[0]
-		summary.Parts = []Part{{Kind: TextPart, Text: summaries[0]}}
-		if i, text := holding(prompt, summaries); i >= 0 {
-			one.Summary, summary.Parts = text, prompt[i].Parts
-			at, rest = i, slices.Delete(slices.Clone(prompt), i, i+1)
+	if from.text != "" {
+		one.State, one.Summary = ReadableSummary, from.text
+		summary.Parts = []Part{{Kind: TextPart, Text: from.text}}
+		if matched >= 0 {
+			one.Summary, summary.Parts = prompt[matched].text(), prompt[matched].Parts
+			at, rest = matched, slices.Delete(slices.Clone(prompt), matched, matched+1)
 		} else {
 			c.limit("the prompt does not hold the summary, so the summary was put first and the messages it replaced can still follow it")
 		}
 	}
-	// The last turn can be unfinished, so it counts by its own records.
-	kept := len(rest)
+	// Use the prompt bytes for the last turn too. The turn history tells
+	// whether to include that suffix, but need not hold everything it contains.
 	if last := lastInput(rest); len(c.starts) > 0 && last >= at && c.lastTurnIn(rest[last]) {
-		kept, one.at = last, c.starts[len(c.starts)-1]
-		one.kept = one.at
+		one.kept = c.starts[len(c.starts)-1]
+		c.restoreInputID(rest, last, one.kept)
+		for i := last; i < len(rest); i++ {
+			rest[i].Turn = c.records[one.kept].Turn
+		}
 	} else {
 		c.limit("which messages of the prompt belong to the last turn is not known")
 	}
-	one.replaced = slices.Insert(slices.Clone(rest[:kept]), at, summary)
+	one.replaced = slices.Insert(slices.Clone(rest), at, summary)
 	return rest
 }
 
-// holding returns the first message that holds one of the summaries, and its text.
-func holding(prompt []Record, summaries []string) (int, string) {
+// holding finds the summary reflected in the prompt, or uses the latest readable reference.
+func holding(prompt []Record, summaries []cursorSummary) (cursorSummary, int) {
+	fallback := summaries[0]
 	for _, summary := range summaries {
+		if summary.text == "" {
+			continue
+		}
+		if fallback.text == "" {
+			fallback = summary
+		}
 		for i, r := range prompt {
-			if strings.Contains(r.text(), summary) {
-				return i, r.text()
+			if strings.Contains(r.text(), summary.text) {
+				return summary, i
 			}
 		}
 	}
-	return -1, ""
+	return fallback, -1
 }
 
 // lastTurnIn reports whether a message of the prompt holds the input of the last
@@ -295,6 +309,28 @@ func (c *cursorReader) lastTurnIn(message Record) bool {
 	start := c.starts[len(c.starts)-1]
 	input := c.records[start].text()
 	return input != "" && strings.Contains(message.text(), input)
+}
+
+// restoreInputID ties a retained prompt to its saved input for retry exclusion.
+// A wrapper that merely contains the input can place the turn, but cannot
+// establish that removing the whole prompt message would remove only that input.
+func (c *cursorReader) restoreInputID(prompt []Record, last, start int) {
+	input := c.records[start]
+	text := input.text()
+	needle := strings.TrimSpace(text)
+	if len(c.contextMissing) != 0 || needle == "" || prompt[last].text() != text ||
+		slices.ContainsFunc(prompt[last].Parts, func(p Part) bool { return p.Kind != TextPart }) {
+		return
+	}
+	if slices.ContainsFunc(c.records[:start], func(r Record) bool { return r.Role == UserRole && r.says(text) }) {
+		return
+	}
+	for i, r := range prompt {
+		if i != last && (r.ID == input.ID || r.Role == UserRole && strings.Contains(r.text(), needle)) {
+			return
+		}
+	}
+	prompt[last].ID = input.ID
 }
 
 func lastInput(records []Record) int {

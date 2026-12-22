@@ -4,11 +4,15 @@ package compat
 
 import (
 	"bytes"
+	"context"
 	_ "embed"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 )
 
 //go:embed npm.mjs
@@ -38,4 +42,33 @@ func TestPiRPCDeny(t *testing.T) {
 		t.Fatalf("worker: %v %s", err, out)
 	}
 	r.denied(1)
+}
+
+// Running cancel on the RPC decoder blocks the stdin reply and strands the
+// in-flight summary and subsequent RPC calls. Delete with worker.cancelCompaction.
+func TestPiRPCCompactNow(t *testing.T) {
+	r := piRig(t)
+	r.merge(".pi/agent/settings.json", 0, "compaction", "keepRecentTokens")
+	r.m.script = []reply{{Text: "A0"}}
+	r.pack()
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	r.m.onSummary = func(ctx context.Context, _ []byte) {
+		fmt.Fprintln(writer, "summarizing")
+		writer.Close()
+		<-ctx.Done()
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "node", r.write("npm.mjs", npmConsumer), "compact")
+	cmd.Dir, cmd.Env, cmd.Stdin = r.work, r.vars, reader
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("worker: %v %s", err, out)
+	}
 }

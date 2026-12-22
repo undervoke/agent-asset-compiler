@@ -19,8 +19,8 @@ import (
 	"github.com/undervoke/agent-protocol-kit/tool"
 )
 
-// The real Cursor SDK talks only to a local backend that never completes a
-// run. This exercises the adapter, not a model, so it gives no verified_version.
+// The real Cursor SDK talks only to a local backend. This exercises the SDK
+// integration and local store without involving the Cursor service.
 //
 //go:embed cursor_worker.mjs
 var cursorWorker string
@@ -41,6 +41,7 @@ func cursorOffline(t *testing.T) *rig {
 const loopback = `(version 1) (allow default) (deny network-outbound) (allow network-outbound (remote ip "localhost:*"))`
 
 type cursorResult struct {
+	Compact                  message.Compacted
 	Agent, Model, Run, Error string
 	Shown                    string
 	Sent                     []byte
@@ -125,19 +126,9 @@ func sends(request, checkpoints []byte, text string) bool {
 // session.Transfer.
 func TestCursorOfflineTransfer(t *testing.T) {
 	r := cursorOffline(t)
-	source := r.write("source.jsonl", `{"type":"session","version":3,"id":"source","timestamp":"2026-01-01T00:00:00Z","cwd":"/"}
-{"type":"message","id":"a","parentId":null,"message":{"role":"user","content":"OPEN-0"}}
-{"type":"message","id":"b","parentId":"a","message":{"role":"assistant","stopReason":"toolUse","content":[{"type":"toolCall","id":"call_0","name":"bash","arguments":{"command":"echo"}}]}}
-{"type":"message","id":"c","parentId":"b","message":{"role":"toolResult","toolCallId":"call_0","toolName":"bash","content":[{"type":"text","text":"RESULT-41"}]}}
-{"type":"message","id":"d","parentId":"c","message":{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"ANSWER-1"}]}}
-`)
-	from := session.Selection{Store: session.Store{Surface: session.PiRPC, Dir: r.home}, Path: source}
-	store := session.Store{Surface: session.CursorSDK, Dir: filepath.Join(r.home, "store")}
-	made, err := session.Transfer(context.Background(), from, session.Destination{Store: store, CWD: r.work})
-	if err != nil || made.Outcome != session.Created {
-		t.Fatalf("transfer: %+v %v", made, err)
-	}
-	resumed := r.cursor("resume", map[string]any{"agent": made.Session.ID})
+	selection := r.cursorConversation()
+	store := selection.Store
+	resumed := r.cursor("resume", map[string]any{"agent": selection.ID})
 	if !bytes.Contains(resumed.Sent, []byte("NEXT-1")) {
 		t.Fatalf("the agent did not resume: %+v", resumed)
 	}
@@ -148,11 +139,47 @@ func TestCursorOfflineTransfer(t *testing.T) {
 		}
 	}
 	list, err := store.List(context.Background(), 0)
-	if err != nil || len(list) != 1 || list[0].ID != made.Session.ID || list[0].CWD != r.work {
+	if err != nil || len(list) != 1 || list[0].ID != selection.ID || list[0].CWD != r.work {
 		t.Errorf("saved agents: %+v %v", list, err)
 	}
-	c, err := session.Read(context.Background(), session.Selection{Store: store, ID: made.Session.ID})
+	c, err := session.Read(context.Background(), session.Selection{Store: store, ID: selection.ID})
 	if got := texts(c.Context.Records); err != nil || !strings.Contains(got, "RESULT-41") || !strings.Contains(got, "ANSWER-1") {
 		t.Errorf("read back: %+v %v", c, err)
+	}
+}
+
+func (r *rig) cursorConversation() session.Selection {
+	r.t.Helper()
+	source := r.write("source.jsonl", `{"type":"session","version":3,"id":"source","timestamp":"2026-01-01T00:00:00Z","cwd":"/"}
+{"type":"message","id":"a","parentId":null,"message":{"role":"user","content":"OPEN-0"}}
+{"type":"message","id":"b","parentId":"a","message":{"role":"assistant","stopReason":"toolUse","content":[{"type":"toolCall","id":"call_0","name":"bash","arguments":{"command":"echo"}}]}}
+{"type":"message","id":"c","parentId":"b","message":{"role":"toolResult","toolCallId":"call_0","toolName":"bash","content":[{"type":"text","text":"RESULT-41"}]}}
+{"type":"message","id":"d","parentId":"c","message":{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"ANSWER-1"}]}}
+`)
+	from := session.Selection{Store: session.Store{Surface: session.PiRPC, Dir: r.home}, Path: source}
+	store := session.Store{Surface: session.CursorSDK, Dir: filepath.Join(r.home, "store")}
+	made, err := session.Transfer(context.Background(), from, session.Destination{Store: store, CWD: r.work})
+	if err != nil || made.Outcome != session.Created {
+		r.t.Fatalf("transfer: %+v %v", made, err)
+	}
+	return session.Selection{Store: store, ID: made.Session.ID}
+}
+
+// Reusing a summary ID hides a replacement; ignoring a missing prompt blob
+// offers an incomplete conversation for transfer. Delete with compactCursor.
+func TestCursorOfflineCompactNow(t *testing.T) {
+	r := cursorOffline(t)
+	r.pack()
+	selection := r.cursorConversation()
+	got := r.cursor("compact", map[string]any{"agent": selection.ID})
+	if got.Error != "" {
+		t.Fatal(got.Error)
+	}
+	c := got.Compact
+	if c.Outcome != message.CompactCompleted || c.TransferReady || !c.Changed || c.Compaction == nil || !strings.Contains(c.Compaction.Summary, "SECOND-SUMMARY") {
+		t.Fatalf("second compaction has a readable summary but lost part of its prompt: %+v", c)
+	}
+	if !strings.Contains(strings.Join(c.Limits, "\n"), strings.Repeat("11", 32)) {
+		t.Fatalf("missing prompt reference not reported: %+v", c.Limits)
 	}
 }
