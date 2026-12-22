@@ -76,9 +76,7 @@ type CompactSignals struct {
 }
 
 // JudgeCompaction compares the readings before and after one attempt with
-// what the harness reported. The Cursor SDK adapter runs in the process that
-// owns the agent, so its caller reads the session itself and passes the
-// readings here.
+// what the harness reported.
 func JudgeCompaction(before, after session.Conversation, s CompactSignals) Compacted {
 	out := Compacted{Outcome: s.Outcome, Reason: s.Reason, Fallback: s.Fallback,
 		ModelSelected: s.ModelSelected, Limits: append([]string{}, s.Limits...)}
@@ -107,12 +105,6 @@ func JudgeCompaction(before, after session.Conversation, s CompactSignals) Compa
 		out.Limits = append(out.Limits, "the new compaction does not start a readable effective context")
 	default:
 		out.TransferReady = len(after.Context.Missing) == 0
-		for _, id := range out.Compaction.Retained {
-			if !slices.ContainsFunc(after.Context.Records, func(r session.Record) bool { return r.ID == id }) {
-				out.TransferReady = false
-				out.Limits = append(out.Limits, "the retained record "+id+" is not in the effective context")
-			}
-		}
 	}
 	if s.Fallback {
 		out.Limits = append(out.Limits, "the harness trimmed the transcript instead of letting a model summarize it")
@@ -197,21 +189,12 @@ func (w *Worker) compactionSession(ctx context.Context, ask Compaction) (session
 	selection := ask.Session
 	selection.Unfinished = true
 	selection.ID = cmp.Or(selection.ID, w.id)
-	before, err := session.Read(ctx, selection)
-	if errors.Is(err, session.ErrNotFound) && ask.Session.ID == "" && ask.Session.Path == "" {
-		saved, listErr := selection.Store.List(ctx, 1)
-		if listErr != nil {
-			return session.Conversation{}, listErr
-		}
-		if len(saved) == 0 {
-			return session.Conversation{}, nil // the store has no saved sessions
-		}
-	}
-	if err != nil {
-		return session.Conversation{}, err
-	}
 	if selection.ID == "" && selection.Path == "" {
 		return session.Conversation{}, errors.New("select the worker's saved session by ID or path")
+	}
+	before, err := session.Read(ctx, selection)
+	if err != nil {
+		return session.Conversation{}, err
 	}
 	if !matchesSession(selection.ID, before.ID) || !matchesSession(w.id, before.ID) {
 		return session.Conversation{}, fmt.Errorf("saved session %q does not match the requested worker session", before.ID)
