@@ -1,4 +1,4 @@
-// Package wire reads protocol buffers by field number, for harness
+// Package wire reads and writes protocol buffers by field number, for harness
 // files whose schema is not published.
 package wire
 
@@ -112,4 +112,24 @@ func (m Message) Numbers() (list []int) {
 		list = append(list, f.number)
 	}
 	return list
+}
+
+// Bytes encodes a length-delimited field from the concatenation of its parts.
+func Bytes(number int, parts ...[]byte) []byte {
+	size := 0
+	for _, p := range parts {
+		size += len(p)
+	}
+	b := binary.AppendUvarint(nil, uint64(number)<<3|2)
+	b = binary.AppendUvarint(b, uint64(size))
+	for _, p := range parts {
+		b = append(b, p...)
+	}
+	return b
+}
+
+func String(number int, s string) []byte { return Bytes(number, []byte(s)) }
+
+func Uint(number int, v uint64) []byte {
+	return binary.AppendUvarint(binary.AppendUvarint(nil, uint64(number)<<3), v)
 }

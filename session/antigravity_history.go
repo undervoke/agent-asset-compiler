@@ -3,6 +3,7 @@ package session
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/undervoke/agent-protocol-kit/internal/host"
 	"github.com/undervoke/agent-protocol-kit/internal/wire"
 )
 
@@ -27,7 +29,8 @@ const (
 
 // Statuses of a step.
 const (
-	agyDone = 3
+	agyDone   = 3
+	agyFailed = 7
 )
 
 // listAntigravity goes by the index of conversations. agy adds one that APK
@@ -85,6 +88,10 @@ func filePath(uri string) string {
 		return filepath.FromSlash(u.Path)
 	}
 	return ""
+}
+
+func fileURI(path string) string {
+	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
 }
 
 func readAntigravity(ctx context.Context, dir, id, path string) (*transcript, error) {
@@ -238,4 +245,124 @@ func agySummary(checkpoint wire.Message) string {
 		list += "- " + input.String(1) + "\n"
 	}
 	return list + "\n" + summary
+}
+
+// agySchema is what agy 1.6.1 creates.
+const agySchema = `
+CREATE TABLE trajectory_meta (trajectory_id text,cascade_id text,trajectory_type integer,source integer,PRIMARY KEY (trajectory_id));
+CREATE TABLE steps (idx integer,step_type integer NOT NULL DEFAULT 0,status integer NOT NULL DEFAULT 0,has_subtrajectory numeric NOT NULL DEFAULT false,metadata blob,error_details blob,permissions blob,task_details blob,render_info blob,step_payload blob,step_format integer NOT NULL DEFAULT 0,PRIMARY KEY (idx));
+CREATE INDEX idx_steps_status ON steps(status);
+CREATE INDEX idx_steps_step_type ON steps(step_type);
+CREATE TABLE gen_metadata (idx integer,data blob,size integer NOT NULL DEFAULT 0,PRIMARY KEY (idx));
+CREATE TABLE executor_metadata (idx integer,data blob,PRIMARY KEY (idx));
+CREATE TABLE parent_references (idx integer,data blob,PRIMARY KEY (idx));
+CREATE TABLE trajectory_metadata_blob (id text DEFAULT "main",data blob,PRIMARY KEY (id));
+CREATE TABLE battle_mode_infos (idx integer,data blob,PRIMARY KEY (idx));
+PRAGMA user_version = 1;`
+
+type agyStep struct {
+	kind, status            int
+	metadata, body, failure []byte
+}
+
+// agyWriter collects the steps of a conversation.
+type agyWriter struct {
+	id, trajectory string
+	execution      string // that of the last input
+	calls          map[string][]byte
+	steps          []agyStep
+}
+
+func (w *agyWriter) add(kind, source int, at time.Time, call, body, failure []byte) {
+	stamp := append(wire.Uint(1, uint64(at.Unix())), wire.Uint(2, uint64(at.Nanosecond()))...)
+	metadata := append(wire.Bytes(1, stamp), wire.Uint(3, uint64(source))...)
+	if call != nil {
+		metadata = append(metadata, wire.Bytes(4, call)...)
+	}
+	if w.execution != "" {
+		metadata = append(metadata, wire.String(12, w.execution)...)
+	}
+	metadata = append(metadata, wire.Bytes(20, wire.String(1, w.trajectory), wire.Uint(2, uint64(len(w.steps))), wire.String(4, w.id))...)
+	metadata = append(metadata, wire.String(35, strings.ReplaceAll(host.UUID(), "-", ""))...)
+	status := agyDone
+	if failure != nil {
+		status, body = agyFailed, append(wire.Bytes(31, failure), body...)
+	}
+	payload := append(wire.Uint(1, uint64(kind)), wire.Uint(4, uint64(status))...)
+	w.steps = append(w.steps, agyStep{kind, status, metadata, append(append(payload, wire.Bytes(5, metadata)...), body...), failure})
+}
+
+func (w *agyWriter) record(r Record) {
+	text := r.text()
+	switch r.Role {
+	case UserRole:
+		source := 4 // the user
+		if w.execution = host.UUID(); r.aside {
+			source, w.execution = 5, ""
+		}
+		w.add(agyInput, source, r.Time, nil, wire.Bytes(19, wire.String(2, text), wire.Bytes(3, wire.String(1, text))), nil)
+	case AssistantRole:
+		var body []byte
+		if text != "" {
+			body = append(wire.String(1, text), wire.String(8, text)...)
+		}
+		for _, p := range r.Parts {
+			if p.Kind == ToolCallPart {
+				w.calls[p.CallID] = append(append(wire.String(1, p.CallID), wire.String(2, p.Name)...), wire.Bytes(3, p.Input)...)
+				body = append(body, wire.Bytes(7, w.calls[p.CallID])...)
+			}
+		}
+		w.add(agyAnswer, 2, r.Time, nil, wire.Bytes(20, body, wire.Uint(12, 2)), nil)
+	case ToolRole:
+		for _, p := range r.Parts {
+			var failure []byte
+			if p.Failed {
+				failure = append(wire.String(2, p.Text), wire.String(3, p.Text)...)
+			}
+			w.add(agyResult, 2, r.Time, w.calls[p.CallID], wire.Bytes(140, wire.Bytes(2, wire.String(1, p.Text))), failure)
+		}
+	}
+}
+
+func writeAntigravity(ctx context.Context, dir string, d *draft) (Saved, error) {
+	w := agyWriter{id: host.UUID(), trajectory: host.UUID(), calls: map[string][]byte{}}
+	saved := Saved{Identity: Identity{ID: w.id}, Path: filepath.Join(dir, "antigravity-cli", "conversations", w.id+".db")}
+	for _, r := range d.records {
+		w.record(r)
+	}
+	now, folder := time.Now(), fileURI(d.cwd)
+	about := append(wire.Bytes(1, wire.String(1, folder)), wire.Bytes(2, wire.Uint(1, uint64(now.Unix())), wire.Uint(2, uint64(now.Nanosecond())))...)
+	about = append(append(about, wire.String(3, host.UUID())...), wire.String(7, folder)...)
+	return saved, create(saved.Path, func(path string) error { return w.save(ctx, path, about) })
+}
+
+func (w *agyWriter) save(ctx context.Context, path string, about []byte) error {
+	db, err := sql.Open("sqlite", databaseURL(path))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, agySchema); err != nil {
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "INSERT INTO trajectory_meta VALUES (?, ?, 4, 17)", w.trajectory, w.id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO trajectory_metadata_blob VALUES ('main', ?)", about); err != nil {
+		return err
+	}
+	for i, s := range w.steps {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO steps (idx, step_type, status, metadata, step_payload, error_details) VALUES (?, ?, ?, ?, ?, ?)", i, s.kind, s.status, s.metadata, s.body, s.failure); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return db.Close()
 }

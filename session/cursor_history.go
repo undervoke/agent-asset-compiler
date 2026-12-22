@@ -4,15 +4,19 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/undervoke/agent-protocol-kit/internal/host"
 	"github.com/undervoke/agent-protocol-kit/internal/wire"
 )
 
@@ -426,4 +430,164 @@ func (c *cursorReader) tool(tool wire.Message) []Part {
 		return []Part{call}
 	}
 	return []Part{call, result}
+}
+
+// cursorWriter collects the blobs of an agent and the references between them.
+type cursorWriter struct {
+	id, cwd string
+	blobs   []any
+	stored  map[string]bool
+	results map[string]Part
+
+	draft *draft
+
+	prompt, turns []byte // the fields of the checkpoint
+	input, steps  []byte // those of the last turn
+}
+
+// put stores a blob and returns the reference to it.
+func (w *cursorWriter) put(data ...[]byte) []byte {
+	blob := bytes.Join(data, nil)
+	sum := sha256.Sum256(blob)
+	if name := hex.EncodeToString(sum[:]); !w.stored[name] {
+		w.stored[name] = true
+		w.blobs = append(w.blobs, map[string]any{"agentId": w.id, "blobId": name, "dataBase64": blob})
+	}
+	return sum[:]
+}
+
+// flush ends the last turn.
+func (w *cursorWriter) flush() {
+	if w.input != nil {
+		w.turns = append(w.turns, wire.Bytes(8, w.put(wire.Bytes(1, w.input, w.steps)))...)
+	}
+	w.input, w.steps = nil, nil
+}
+
+// message adds what the model gets of a record.
+func (w *cursorWriter) message(r Record) {
+	content := []any{}
+	for _, p := range r.Parts {
+		switch p.Kind {
+		case TextPart:
+			content = append(content, map[string]any{"type": "text", "text": p.Text})
+		case ToolCallPart:
+			content = append(content, map[string]any{"type": "tool-call", "toolCallId": p.CallID, "toolName": p.Name, "args": p.Input})
+		case ToolResultPart:
+			content = append(content, map[string]any{"type": "tool-result", "toolCallId": p.CallID, "toolName": p.Name, "result": w.result(p)})
+		}
+	}
+	w.prompt = append(w.prompt, wire.Bytes(1, w.put(encode(map[string]any{"role": r.Role, "content": content})))...)
+}
+
+// result returns what the model gets of a call, which has no mark for a failure.
+func (w *cursorWriter) result(p Part) string {
+	const mark = "[This call failed.]\n"
+	if !p.Failed || p.Text == noResult {
+		return p.Text
+	}
+	w.draft.changed("failed results, which the model can tell only by a note in their text")
+	return mark + strings.TrimPrefix(p.Text, mark)
+}
+
+// step adds what the SDK shows of a record.
+func (w *cursorWriter) step(r Record) {
+	switch text := r.text(); {
+	case r.Role == UserRole:
+		w.flush()
+		id := host.UUID()
+		message := append(wire.String(1, text), wire.String(2, id)...)
+		if r.aside {
+			message = append(message, wire.Uint(5, 1)...) // simulated
+		}
+		w.input = append(wire.Bytes(1, w.put(message)), wire.String(10, id)...)
+		return
+	case r.Role == AssistantRole && text != "":
+		w.steps = append(w.steps, wire.Bytes(2, w.put(wire.Bytes(1, wire.String(1, text))))...)
+	}
+	for _, p := range r.Parts {
+		if p.Kind != ToolCallPart {
+			continue
+		}
+		// The SDK has a message for each of its own tools. The shell one can show
+		// the call and the result of any.
+		command := append(wire.String(1, p.Name+" "+string(p.Input)), wire.String(2, w.cwd)...)
+		w.draft.changed("tool calls, which the Cursor SDK shows as shell commands")
+		outcome, result := 1, w.results[p.CallID]
+		if result.Failed {
+			outcome = 2
+		}
+		shell := wire.Bytes(1, wire.Bytes(1, command, wire.String(4, p.CallID)), wire.Bytes(2, wire.Bytes(outcome, command, wire.String(5, result.Text))))
+		w.steps = append(w.steps, wire.Bytes(2, w.put(wire.Bytes(2, shell, wire.String(57, p.CallID))))...)
+	}
+}
+
+func writeCursor(_ context.Context, dir string, d *draft) (Saved, error) {
+	w := cursorWriter{draft: d, id: "agent-" + host.UUID(), cwd: d.cwd, stored: map[string]bool{}, results: map[string]Part{}}
+	saved := Saved{Identity: Identity{ID: w.id}, Path: filepath.Join(dir, cursorAgents)}
+	d.unverified = append(d.unverified,
+		"whether the Cursor service accepts a history that it did not write; only a local stand-in for it was tested",
+		"that no process of the Cursor SDK wrote to the store meanwhile; it rewrites whole files and would drop the new session")
+	// The SDK leaves out a torn last line, but opens no agent once another line
+	// follows it.
+	for _, name := range []string{cursorAgents, cursorCheckpoints} {
+		_, bad, torn, err := readLines(filepath.Join(dir, name))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return saved, err
+		}
+		if bad > 0 || torn {
+			return saved, fmt.Errorf("%s has an incomplete record, so nothing was added to the store", filepath.Join(dir, name))
+		}
+	}
+	for _, r := range d.records {
+		if r.Role == ToolRole {
+			w.results[r.Parts[0].CallID] = r.Parts[0]
+		}
+	}
+	for _, r := range d.records {
+		w.message(r)
+		w.step(r)
+	}
+	w.flush()
+	root := hex.EncodeToString(w.put(w.prompt, w.turns))
+	now := time.Now().UnixMilli()
+	agent := []any{map[string]any{
+		"agentId": w.id, "cwd": d.cwd, "status": "idle", "activeRunId": nil, "name": d.title, "createdAt": now, "updatedAt": now, "sdkMetadata": map[string]any{},
+		"latestCheckpoint": map[string]any{"schemaVersion": 1, "rootBlobId": root},
+	}}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return saved, err
+	}
+	// The agent comes last, so that it never lacks a part.
+	if err := appendLines(filepath.Join(dir, cursorCheckpoints), w.blobs); err != nil {
+		return saved, err
+	}
+	if err := appendLines(filepath.Join(dir, cursorAgents), agent); err != nil {
+		return saved, errPartial{fmt.Errorf("the messages of agent %s are stored, but not the agent: %w", w.id, err)}
+	}
+	return saved, nil
+}
+
+// errPartial reports a failure that left something in the store.
+type errPartial struct{ error }
+
+// appendLines adds to a file that others own. The last line can lack its end,
+// and the SDK skips an empty one.
+func appendLines(path string, values []any) error {
+	content, err := jsonLines(values)
+	if err != nil {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	if n, err := file.Write(append([]byte{'\n'}, content...)); err != nil {
+		if n > 0 {
+			return errPartial{err}
+		}
+		return err
+	}
+	return file.Close()
 }

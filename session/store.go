@@ -24,7 +24,8 @@ import (
 //	codex        CODEX_HOME
 //	opencode     the directory of opencode.db
 //	pi           the session directory, whether or not it has one folder per
-//	             project
+//	             project; one without any gets new sessions directly, as
+//	             --session-dir does
 //	antigravity  the --gemini_dir
 //	cursor       the directory given to JsonlLocalAgentStore
 type Store struct {
@@ -88,20 +89,22 @@ func located(dir, path string, patterns ...string) (string, error) {
 	return newest, nil
 }
 
-// archive reads the sessions of one harness.
+// archive reads and writes the sessions of one harness.
 type archive struct {
 	list func(ctx context.Context, dir string, limit int) ([]Saved, error)
 	// read takes the path of the session, or else its ID.
 	read func(ctx context.Context, dir, id, path string) (*transcript, error)
+	// write reports in the draft what the harness has no form for.
+	write func(ctx context.Context, dir string, d *draft) (Saved, error)
 }
 
 var archives = map[string]archive{
-	"claude-code": {listClaude, readClaude},
-	"codex":       {listCodex, readCodex},
-	"opencode":    {listOpenCode, readOpenCode},
-	"pi":          {listPi, readPi},
-	"antigravity": {listAntigravity, readAntigravity},
-	"cursor":      {listCursor, readCursor},
+	"claude-code": {listClaude, readClaude, writeClaude},
+	"codex":       {listCodex, readCodex, nil},
+	"opencode":    {listOpenCode, readOpenCode, nil},
+	"pi":          {listPi, readPi, writePi},
+	"antigravity": {listAntigravity, readAntigravity, writeAntigravity},
+	"cursor":      {listCursor, readCursor, writeCursor},
 }
 
 // Store returns where a surface keeps its sessions by default, going by the
@@ -323,6 +326,48 @@ func openDatabase(path string) (*sql.DB, error) {
 // databaseURL escapes what SQLite reads as the end of a path.
 func databaseURL(path string) string {
 	return "file:" + strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23").Replace(filepath.ToSlash(path))
+}
+
+// create writes a new private file at once, or fails when the path exists.
+func create(path string, write func(temporary string) error) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp(filepath.Dir(path), ".apk-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	temporary := filepath.Join(dir, "session")
+	if err := write(temporary); err != nil {
+		return err
+	}
+	if err := os.Chmod(temporary, 0o600); err != nil {
+		return err
+	}
+	// Unlike a rename, a link never replaces a file.
+	return os.Link(temporary, path)
+}
+
+func createLines(path string, lines []any) error {
+	content, err := jsonLines(lines)
+	if err != nil {
+		return err
+	}
+	return create(path, func(temporary string) error { return os.WriteFile(temporary, content, 0o600) })
+}
+
+// jsonLines encodes one value per line.
+func jsonLines(values []any) ([]byte, error) {
+	var b bytes.Buffer
+	encoder := json.NewEncoder(&b)
+	encoder.SetEscapeHTML(false)
+	for _, v := range values {
+		if err := encoder.Encode(v); err != nil {
+			return nil, err
+		}
+	}
+	return b.Bytes(), nil
 }
 
 func millis(ms int64) time.Time {

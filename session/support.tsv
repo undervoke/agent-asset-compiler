@@ -59,9 +59,18 @@ conversation_history	retry	claude-code	native	""	""	by the UUID of the message
 conversation_history	retry	codex-desktop	adapter	""	""	the input needs the reference from before it and its exact text
 conversation_history	retry	pi	adapter	""	""	the input needs the reference from before it and its exact text
 conversation_history	retry	cursor-sdk	adapter	""	""	the input needs the reference from before it and its exact text
-conversation_history	retry	antigravity-acp	adapter	""	""	the input needs the reference from before it and its exact text
-conversation_history	retry	claude-stream-json	native	""	""	by the UUID of the message
-conversation_history	retry	pi-rpc	adapter	""	""	the input needs the reference from before it and its exact text
+conversation_history	retry	antigravity-acp	adapter	""	1.6.1	the input needs the reference from before it and its exact text
+conversation_history	retry	claude-stream-json	native	""	2.1.354	by the UUID of the message
+conversation_history	retry	pi-rpc	adapter	""	1.10.0	the input needs the reference from before it and its exact text
+conversation_transfer	target	opencode	unsupported	""	""	APK creates sessions for workers only
+conversation_transfer	target	antigravity-cli	unsupported	""	""	APK creates sessions for workers only
+conversation_transfer	target	claude-code	unsupported	""	""	APK creates sessions for workers only
+conversation_transfer	target	codex-desktop	unsupported	""	""	APK creates sessions for workers only
+conversation_transfer	target	pi	unsupported	""	""	APK creates sessions for workers only
+conversation_transfer	target	cursor-sdk	adapter	""	""	verified against a local stand-in for the Cursor service only
+conversation_transfer	target	antigravity-acp	adapter	""	1.6.1	""
+conversation_transfer	target	claude-stream-json	adapter	""	2.1.354	""
+conversation_transfer	target	pi-rpc	adapter	""	1.10.0	resume it by its path
 inject	user	opencode	native	""	2.5.1	""
 inject	user	antigravity-cli	unsupported	""	""	agentapi --as-user is limited to sidecars
 inject	user	claude-code	unsupported	""	""	the inbox presents every message as another session

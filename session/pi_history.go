@@ -5,8 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
+
+	"github.com/undervoke/agent-protocol-kit/internal/host"
 )
 
 type piEntry struct {
@@ -180,4 +184,57 @@ func (t *transcript) unmet() bool {
 		}
 	}
 	return false
+}
+
+func writePi(_ context.Context, dir string, d *draft) (Saved, error) {
+	id := host.UUID()
+	now := time.Now().UTC()
+	name := strings.NewReplacer(":", "-", ".", "-").Replace(now.Format(milliseconds)) + "_" + id + ".jsonl"
+	folder := ""
+	if len(find(dir, "*.jsonl")) == 0 && len(find(dir, "*/*.jsonl")) > 0 { // one per project
+		folder = "--" + strings.NewReplacer("/", "-", `\`, "-", ":", "-").Replace(strings.TrimLeft(d.cwd, `/\`)) + "--"
+	}
+	saved := Saved{Identity: Identity{ID: id}, Path: filepath.Join(dir, folder, name)}
+	lines := []any{map[string]any{"type": "session", "version": piFormat, "id": id, "timestamp": now.Format(milliseconds), "cwd": d.cwd}}
+	var parent any
+	add := func(entry map[string]any, at time.Time) {
+		entry["id"], entry["parentId"], entry["timestamp"] = fmt.Sprintf("%08x", len(lines)), parent, at.Format(milliseconds)
+		parent = entry["id"]
+		lines = append(lines, entry)
+	}
+	for _, r := range d.records {
+		if r.aside {
+			add(map[string]any{"type": "custom_message", "customType": transferred, "content": r.text(), "display": true}, r.Time)
+		} else {
+			add(map[string]any{"type": "message", "message": piMessage(r)}, r.Time)
+		}
+	}
+	if d.title != "" {
+		add(map[string]any{"type": "session_info", "name": d.title}, now)
+	}
+	return saved, createLines(saved.Path, lines)
+}
+
+// piMessage returns a record of a draft, which has one result at most.
+func piMessage(r Record) map[string]any {
+	content := []any{}
+	message := map[string]any{"role": string(r.Role), "timestamp": r.Time.UnixMilli()}
+	if r.Role == AssistantRole {
+		zero := map[string]int{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}
+		message["api"], message["provider"], message["model"], message["stopReason"] = transferred, transferred, transferred, "stop"
+		message["usage"] = map[string]any{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": zero}
+	}
+	for _, p := range r.Parts {
+		switch p.Kind {
+		case ToolCallPart:
+			message["stopReason"] = "toolUse"
+			content = append(content, map[string]any{"type": "toolCall", "id": p.CallID, "name": p.Name, "arguments": p.Input})
+			continue
+		case ToolResultPart:
+			message["role"], message["toolCallId"], message["toolName"], message["isError"] = "toolResult", p.CallID, p.Name, p.Failed
+		}
+		content = append(content, map[string]any{"type": "text", "text": p.Text})
+	}
+	message["content"] = content
+	return message
 }

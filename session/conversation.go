@@ -105,6 +105,9 @@ type Record struct {
 	index int // in the transcript, or -1
 	// native is the ID it was sent with, where that is not ID.
 	native string
+	// aside marks an input of a draft that belongs to no turn, so that it stays
+	// when a turn after it does not complete.
+	aside bool
 }
 
 type RecordKind string

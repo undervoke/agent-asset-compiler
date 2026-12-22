@@ -1,4 +1,4 @@
-/** Names agent sessions, finds the route into one, reports what the surface it runs on supports, and reads saved conversations. */
+/** Names agent sessions, finds the route into one, reports what the surface it runs on supports, and reads and transfers saved conversations. */
 import { call, type CallOptions } from "./rpc.js";
 
 export type Harness = "opencode" | "antigravity" | "claude-code" | "codex" | "pi" | "cursor";
@@ -70,7 +70,8 @@ export interface Store {
   /**
    * By harness: the configuration directory of Claude Code, `CODEX_HOME`, the directory of
    * `opencode.db`, the session directory of Pi, the `--gemini_dir` of Antigravity, and the
-   * directory given to the `JsonlLocalAgentStore` of the Cursor SDK.
+   * directory given to the `JsonlLocalAgentStore` of the Cursor SDK. A session directory of
+   * Pi without one folder per project gets new sessions directly, as `--session-dir` does.
    */
   dir: string;
 }
@@ -195,6 +196,22 @@ export interface Conversation extends Saved {
   limits: string[];
 }
 
+export interface Transferred {
+  /**
+   * `refused`: the context cannot be passed on as asked, and the store is unchanged.
+   * `partly_created`: writing failed and left something in the store, but no session that opens.
+   */
+  outcome: "created" | "partly_created" | "refused" | "unsupported";
+  reason?: string;
+  /** Pi resumes it by its path, the others by its ID. */
+  session?: Saved;
+  retry?: Retry;
+  /** What the new session lacks or holds in another form. */
+  changes: string[];
+  /** What APK cannot guarantee of the source or the new session. */
+  unverified: string[];
+}
+
 /** Returns where a surface keeps its sessions by default. The Cursor SDK has no default. */
 export function store(surface: Surface, { env = process.env, signal }: HostOptions = {}): Promise<Store> {
   return call("session.store", { env, surface }, { signal });
@@ -213,4 +230,12 @@ export function read(selection: Selection, { signal }: CallOptions = {}): Promis
 /** Returns where an idle session stands, right before an input whose ID its harness will not keep. */
 export function mark(store: Store, session_id: string, { signal }: CallOptions = {}): Promise<Reference> {
   return call("session.mark", { store, session_id }, { signal });
+}
+
+/**
+ * Writes the selected context to a new session that a worker can resume in `cwd`. It calls no
+ * model and changes neither the source nor another session.
+ */
+export function transfer(from: Selection, to: { store: Store; cwd: string }, { signal }: CallOptions = {}): Promise<Transferred> {
+  return call("session.transfer", { from, to }, { signal });
 }

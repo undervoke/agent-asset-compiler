@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { bind, guard, serve } from "@undervoke/agent-protocol-kit/hook";
 import { openWorker } from "@undervoke/agent-protocol-kit/message";
-import { list, mark, read, store } from "@undervoke/agent-protocol-kit/session";
+import { list, mark, read, store, transfer } from "@undervoke/agent-protocol-kit/session";
 
 if (process.argv[2] === "guard") {
   const rules = [{ builtin: "shell", command: "touch *", effect: "deny", reason: "DENIED" }];
@@ -26,6 +26,8 @@ if (process.argv[2] === "guard") {
   const before = await mark(pi, id);
   const from = { store: pi, id, unfinished: true, retry: { before, text: "NOT SENT" } };
   const { context, retry } = await read(from);
-  if (retry.outcome !== "not_stored" || !context.records.length)
-    throw new Error(JSON.stringify({ retry, context }));
+  const { outcome, session } = await transfer(from, { store: pi, cwd: process.cwd() });
+  const copy = await read({ store: pi, path: session?.path });
+  if (retry.outcome !== "not_stored" || outcome !== "created" || !context.records.length || copy.session_id === id || copy.context.records[0].parts[0].text !== "OPEN-0")
+    throw new Error(JSON.stringify({ retry, outcome, session, copy }));
 }

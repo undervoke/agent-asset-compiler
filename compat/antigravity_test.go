@@ -25,8 +25,9 @@ func agyTool(command string) reply {
 	return reply{Tool: "run_command", Args: map[string]any{"CommandLine": command, "WaitMsBeforeAsync": 10000, "toolSummary": "run"}}
 }
 
-// agyACP starts a worker, opens one conversation, and allows every tool.
-func agyACP(r *rig) *message.Worker {
+// agyACP starts a worker, opens a new conversation or the given one, and allows
+// every tool.
+func agyACP(r *rig, resume ...string) *message.Worker {
 	var w *message.Worker
 	opened, ready := make(chan string, 1), make(chan struct{})
 	var send func(any)
@@ -37,14 +38,19 @@ func agyACP(r *rig) *message.Worker {
 			Result struct {
 				SessionID string `json:"sessionId"`
 			}
+			Error json.RawMessage
 		}
 		json.Unmarshal(line, &frame)
 		if frame.Method == "session/request_permission" {
 			r.asked.Add(1)
 			send(map[string]any{"jsonrpc": "2.0", "id": frame.ID, "result": map[string]any{"outcome": map[string]string{"outcome": "selected", "optionId": "allow"}}})
 		}
-		if frame.Result.SessionID != "" {
-			opened <- frame.Result.SessionID
+		if string(frame.ID) == "2" {
+			id := frame.Result.SessionID
+			if len(resume) > 0 && frame.Error == nil {
+				id = resume[0]
+			}
+			opened <- id
 			<-ready
 		}
 		if w != nil {
@@ -53,7 +59,11 @@ func agyACP(r *rig) *message.Worker {
 	}, "agy", "acp")
 	send = func(frame any) { json.NewEncoder(stdin).Encode(frame) }
 	send(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{"protocolVersion": 1, "clientCapabilities": map[string]any{}}})
-	send(map[string]any{"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": map[string]any{"cwd": r.work, "mcpServers": []any{}}})
+	open, params := "session/new", map[string]any{"cwd": r.work, "mcpServers": []any{}}
+	if len(resume) > 0 {
+		open, params["sessionId"] = "session/load", resume[0]
+	}
+	send(map[string]any{"jsonrpc": "2.0", "id": 2, "method": open, "params": params})
 	w, err := message.NewWorker(session.AntigravityACP, "", <-opened, stdin)
 	if err != nil {
 		r.t.Fatal(err)

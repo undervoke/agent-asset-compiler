@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"maps"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/undervoke/agent-protocol-kit/internal/host"
 )
 
 type claudeRecord struct {
@@ -347,4 +350,56 @@ func resultParts(call, name string, content json.RawMessage, failed bool) []Part
 	}
 	parts[0] = result
 	return parts
+}
+
+var notAlphanumeric = regexp.MustCompile(`[^a-zA-Z0-9]`)
+
+// claudeVersion is written into each record, which Claude Code expects to name
+// the version that wrote it.
+const claudeVersion = "2.1.354"
+
+func writeClaude(_ context.Context, dir string, d *draft) (Saved, error) {
+	id := host.UUID()
+	// Claude Code shortens a longer name, and finds a session by its ID in any
+	// project.
+	project := notAlphanumeric.ReplaceAllString(d.cwd, "-")
+	saved := Saved{Identity: Identity{ID: id}, Path: filepath.Join(dir, "projects", project[:min(len(project), 200)], id+".jsonl")}
+	var lines []any
+	var parent any
+	add := func(kind string, r Record, message map[string]any) {
+		uuid := host.UUID()
+		lines = append(lines, map[string]any{
+			"type": kind, "message": message, "uuid": uuid, "parentUuid": parent, "timestamp": r.Time.Format(milliseconds), "isMeta": r.aside,
+			"isSidechain": false, "userType": "external", "cwd": d.cwd, "sessionId": id, "version": claudeVersion,
+		})
+		parent = uuid
+	}
+	for _, r := range d.records {
+		content := []any{}
+		reason := "end_turn"
+		for _, p := range r.Parts {
+			switch p.Kind {
+			case TextPart:
+				content = append(content, map[string]any{"type": "text", "text": p.Text})
+			case ToolCallPart:
+				reason = "tool_use"
+				content = append(content, map[string]any{"type": "tool_use", "id": p.CallID, "name": p.Name, "input": p.Input})
+			case ToolResultPart:
+				content = append(content, map[string]any{"type": "tool_result", "tool_use_id": p.CallID, "content": p.Text, "is_error": p.Failed})
+			}
+		}
+		if r.Role != AssistantRole {
+			add("user", r, map[string]any{"role": "user", "content": content})
+			continue
+		}
+		add("assistant", r, map[string]any{
+			"id": "msg_" + strings.ReplaceAll(host.UUID(), "-", ""), "type": "message", "role": "assistant", "model": transferred,
+			"content": content, "stop_reason": reason, "stop_sequence": nil,
+			"usage": map[string]int{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0},
+		})
+	}
+	if d.title != "" {
+		lines = append(lines, map[string]any{"type": "custom-title", "customTitle": d.title, "sessionId": id})
+	}
+	return saved, createLines(saved.Path, lines)
 }

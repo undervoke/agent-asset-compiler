@@ -3,10 +3,14 @@
 package compat
 
 import (
+	"bytes"
+	"context"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/undervoke/agent-protocol-kit/hook"
@@ -38,6 +42,8 @@ const loopback = `(version 1) (allow default) (deny network-outbound) (allow net
 
 type cursorResult struct {
 	Agent, Model, Run, Error string
+	Shown                    string
+	Sent                     []byte
 	Receipt                  message.Receipt
 }
 
@@ -94,5 +100,59 @@ func TestCursorOfflineTool(t *testing.T) {
 	option := plan.Settings[0]
 	if got := r.cursor("tools", map[string]any{option.Key[0]: option.Value}); got.Agent == "" {
 		t.Fatalf("the SDK could not start the agent with the selected tool: %s", got.Error)
+	}
+}
+
+// sends reports whether a request refers to a message for the model with a text,
+// which it does by the hash of the message.
+func sends(request, checkpoints []byte, text string) bool {
+	for line := range bytes.Lines(checkpoints) {
+		var blob struct {
+			BlobID string
+			Data   []byte `json:"dataBase64"`
+		}
+		json.Unmarshal(line, &blob)
+		hash, _ := hex.DecodeString(blob.BlobID)
+		if json.Valid(blob.Data) && bytes.Contains(blob.Data, []byte(text)) && bytes.Contains(request, hash) {
+			return true
+		}
+	}
+	return false
+}
+
+// The SDK can open an agent and leave out the messages that it cannot place,
+// which only what it then shows and sends tells. Delete with cursor-sdk from
+// session.Transfer.
+func TestCursorOfflineTransfer(t *testing.T) {
+	r := cursorOffline(t)
+	source := r.write("source.jsonl", `{"type":"session","version":3,"id":"source","timestamp":"2026-01-01T00:00:00Z","cwd":"/"}
+{"type":"message","id":"a","parentId":null,"message":{"role":"user","content":"OPEN-0"}}
+{"type":"message","id":"b","parentId":"a","message":{"role":"assistant","stopReason":"toolUse","content":[{"type":"toolCall","id":"call_0","name":"bash","arguments":{"command":"echo"}}]}}
+{"type":"message","id":"c","parentId":"b","message":{"role":"toolResult","toolCallId":"call_0","toolName":"bash","content":[{"type":"text","text":"RESULT-41"}]}}
+{"type":"message","id":"d","parentId":"c","message":{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"ANSWER-1"}]}}
+`)
+	from := session.Selection{Store: session.Store{Surface: session.PiRPC, Dir: r.home}, Path: source}
+	store := session.Store{Surface: session.CursorSDK, Dir: filepath.Join(r.home, "store")}
+	made, err := session.Transfer(context.Background(), from, session.Destination{Store: store, CWD: r.work})
+	if err != nil || made.Outcome != session.Created {
+		t.Fatalf("transfer: %+v %v", made, err)
+	}
+	resumed := r.cursor("resume", map[string]any{"agent": made.Session.ID})
+	if !bytes.Contains(resumed.Sent, []byte("NEXT-1")) {
+		t.Fatalf("the agent did not resume: %+v", resumed)
+	}
+	checkpoints, _ := os.ReadFile(filepath.Join(store.Dir, "checkpoints.ndjson"))
+	for _, text := range []string{"OPEN-0", "RESULT-41", "ANSWER-1"} {
+		if !strings.Contains(resumed.Shown, text) || !sends(resumed.Sent, checkpoints, text) {
+			t.Errorf("the SDK does not show or send %s: %s", text, resumed.Shown)
+		}
+	}
+	list, err := store.List(context.Background(), 0)
+	if err != nil || len(list) != 1 || list[0].ID != made.Session.ID || list[0].CWD != r.work {
+		t.Errorf("saved agents: %+v %v", list, err)
+	}
+	c, err := session.Read(context.Background(), session.Selection{Store: store, ID: made.Session.ID})
+	if got := texts(c.Context.Records); err != nil || !strings.Contains(got, "RESULT-41") || !strings.Contains(got, "ANSWER-1") {
+		t.Errorf("read back: %+v %v", c, err)
 	}
 }

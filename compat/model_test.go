@@ -22,7 +22,8 @@ type reply struct {
 	Tool      string
 	Namespace string // Codex groups the tools of an MCP server in one
 	Args      map[string]any
-	Used      int // input tokens the model reports, besides one of output
+	Used      int  // input tokens the model reports, besides one of output
+	Hang      bool // the answer never comes
 }
 
 func (r reply) used() int { return max(r.Used, 1) }
@@ -86,6 +87,10 @@ func (m *model) serve(w http.ResponseWriter, r *http.Request) {
 		next.Args = map[string]any{}
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
+	if next.Hang {
+		<-r.Context().Done()
+		return
+	}
 	format(w, next, n)
 }
 

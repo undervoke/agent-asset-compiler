@@ -70,6 +70,12 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	}) (any, error) {
 		return p.Store.Mark(c, p.SessionID)
 	}),
+	"session.transfer": method(func(c call, p struct {
+		From session.Selection
+		To   session.Destination
+	}) (any, error) {
+		return session.Transfer(c, p.From, p.To)
+	}),
 
 	"message.inject": method(func(c call, p struct {
 		reached
