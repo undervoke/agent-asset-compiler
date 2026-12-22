@@ -78,7 +78,10 @@ export interface Store {
 
 /** A stored session. Whether it runs or takes messages, only `connect` tells. */
 export interface Saved extends Identity {
-  /** The file that holds the session, alone or among others. */
+  /**
+   * The file that holds the session, alone or among others. Empty when only the
+   * index of Codex Desktop still has the session.
+   */
   path: string;
   title?: string;
   /** The project the session works in. */

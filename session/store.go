@@ -37,7 +37,8 @@ type Store struct {
 // runs or takes messages, which Connect does.
 type Saved struct {
 	Identity
-	// Path is the file that holds the session, alone or among others.
+	// Path is the file that holds the session, alone or among others. It is empty
+	// when only the index of Codex Desktop still has the session.
 	Path string `json:"path"`
 	// Title is the one the harness shows, or the first prompt on one line.
 	Title string `json:"title,omitempty"`

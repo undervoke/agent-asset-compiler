@@ -58,7 +58,9 @@ func listCodex(ctx context.Context, dir string, limit int) ([]Saved, error) {
 		if strings.HasPrefix(r.text("source"), "{") {
 			continue
 		}
-		list = append(list, codexSaved(r))
+		saved := codexSaved(r)
+		saved.Path = codexCurrent(dir, r)
+		list = append(list, saved)
 	}
 	return list, err
 }
@@ -68,7 +70,7 @@ func codexSaved(r row) Saved {
 	if at.IsZero() {
 		at = millis(r.integer("updated_at") * 1000)
 	}
-	return Saved{Identity: Identity{ID: r.text("id")}, Path: r.text("rollout_path"), CWD: r.text("cwd"), UpdatedAt: at,
+	return Saved{Identity: Identity{ID: r.text("id")}, CWD: r.text("cwd"), UpdatedAt: at,
 		Title: cmp.Or(r.text("name"), r.text("title"), r.text("preview"), r.text("first_user_message"))}
 }
 
@@ -93,10 +95,31 @@ func codexThreads(ctx context.Context, dir, clause string, arguments ...any) ([]
 	return query(ctx, db, "SELECT * FROM threads"+clause, arguments...)
 }
 
-func readCodex(ctx context.Context, dir, id, path string) (*transcript, error) {
-	path, err := codexRollout(dir, id, path)
-	if err != nil {
+// codexThread returns the index entry of a thread, or nil without one.
+func codexThread(ctx context.Context, dir, id string) (row, error) {
+	rows, err := codexThreads(ctx, dir, " WHERE id = ?", id)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil || len(rows) == 0 {
 		return nil, err
+	}
+	return rows[0], nil
+}
+
+func readCodex(ctx context.Context, dir, id, path string) (*transcript, error) {
+	var thread row
+	var err error
+	byID := path == ""
+	if byID {
+		if thread, err = codexThread(ctx, dir, id); err != nil {
+			return nil, err
+		}
+		if path, err = codexHead(dir, id, thread); err != nil {
+			return nil, err
+		}
+	} else if path = codexFile(path); path == "" {
+		return nil, ErrNotFound
 	}
 	t := &transcript{Saved: Saved{Path: path, UpdatedAt: changed(path)}}
 	lines, err := t.codexLines(dir, path, -1, map[string]bool{})
@@ -109,16 +132,81 @@ func readCodex(ctx context.Context, dir, id, path string) (*transcript, error) {
 	if t.ID == "" {
 		return nil, errors.New(path + " is not a Codex rollout")
 	}
-	if rows, err := codexThreads(ctx, dir, " WHERE id = ?", t.ID); err == nil && len(rows) == 1 {
-		t.Title = codexSaved(rows[0]).Title
+	if !byID {
+		thread, _ = codexThread(ctx, dir, t.ID) // only for the title
 	}
-	t.Title = cmp.Or(t.Title, t.firstPrompt())
+	t.Title = cmp.Or(codexSaved(thread).Title, t.firstPrompt())
 	return t, nil
 }
 
-func codexRollout(dir, id, path string) (string, error) {
-	name := "rollout-*-" + id + ".jsonl"
-	return located(dir, path, "sessions/*/*/*/"+name, "sessions/*/*/*/"+name+".zst", "archived_sessions/"+name, "archived_sessions/"+name+".zst")
+// codexFile returns the file of a rollout, plain or as Codex compresses it
+// later, or "" without either.
+func codexFile(path string) string {
+	path = strings.TrimSuffix(path, ".zst")
+	for _, one := range []string{path, path + ".zst"} {
+		if !changed(one).IsZero() {
+			return one
+		}
+	}
+	return ""
+}
+
+func codexName(path string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(filepath.Base(path), ".zst"), ".jsonl")
+}
+
+// codexStart begins the name of every rollout. The first one of a thread ends in
+// the ID of the thread, and each revert continues the thread in another, which
+// ends in <thread>_<rollout>.
+const codexStart = "rollout-????-??-??T??-??-??-"
+
+// codexCurrent returns the file of the rollout that the index has for a thread,
+// or "". Only its name counts, because the store can be a copy of the one that
+// the index tells of.
+func codexCurrent(dir string, thread row) string {
+	name, id := codexName(thread.text("rollout_path")), thread.text("id")
+	first, _ := filepath.Match(codexStart+id, name)
+	reverted, _ := filepath.Match(codexStart+id+"_*", name)
+	if !first && !reverted {
+		return ""
+	}
+	day := strings.ReplaceAll(name[len("rollout-"):len("rollout-2006-01-02")], "-", "/")
+	return cmp.Or(codexFile(filepath.Join(dir, "sessions", day, name+".jsonl")),
+		codexFile(filepath.Join(dir, "archived_sessions", name+".jsonl")))
+}
+
+// codexHead returns the file of the current rollout of a thread, which without
+// an index entry is the latest.
+func codexHead(dir, id string, thread row) (string, error) {
+	if path := codexCurrent(dir, thread); path != "" {
+		return path, nil
+	}
+	// A transfer would send the turns that a revert removed, which an earlier
+	// rollout still has, to a new session. Delete when Codex Desktop no longer
+	// keeps those rollouts.
+	if thread.text("history_mode") == "paginated" {
+		return "", errors.New("the current rollout of thread " + id + " is missing: " + thread.text("rollout_path"))
+	}
+	if path := codexLatest(dir, codexStart+id, codexStart+id+"_*"); path != "" {
+		return path, nil
+	}
+	return "", ErrNotFound
+}
+
+// codexLatest searches the store for the latest rollout whose name matches one
+// of the patterns.
+func codexLatest(dir string, patterns ...string) (latest string) {
+	for _, pattern := range patterns {
+		for _, below := range []string{"sessions/*/*/*/", "archived_sessions/"} {
+			name := below + pattern + ".jsonl"
+			for _, path := range append(find(dir, name), find(dir, name+".zst")...) {
+				if codexName(path) > codexName(latest) {
+					latest = path
+				}
+			}
+		}
+	}
+	return latest
 }
 
 type codexStored struct {
@@ -126,8 +214,8 @@ type codexStored struct {
 	raw json.RawMessage
 }
 
-// codexLines reads a rollout up to an ordinal, or all of it for -1. A fork
-// stores only its own records and where the ones before them are.
+// codexLines reads a rollout up to an ordinal, or all of it for -1. A fork or
+// revert stores only its own records and where the ones before them are.
 func (t *transcript) codexLines(dir, path string, end int, seen map[string]bool) ([]codexStored, error) {
 	seen[path] = true
 	read := readLines
@@ -166,8 +254,9 @@ func (t *transcript) codexBase(dir string, header json.RawMessage, seen map[stri
 	var meta struct {
 		ID, CWD string
 		Base    *struct {
-			Thread string `json:"thread_id"`
-			End    int    `json:"end_ordinal_exclusive"`
+			// Rollout is not the thread, except for the first rollout of one.
+			Rollout string `json:"thread_id"`
+			End     int    `json:"end_ordinal_exclusive"`
 		} `json:"history_base"`
 	}
 	json.Unmarshal(header, &meta)
@@ -177,14 +266,13 @@ func (t *transcript) codexBase(dir string, header json.RawMessage, seen map[stri
 	if meta.Base == nil {
 		return nil
 	}
-	path, err := codexRollout(dir, meta.Base.Thread, "")
-	if err == nil && !seen[path] {
-		var lines []codexStored
-		if lines, err = t.codexLines(dir, path, meta.Base.End, seen); err == nil {
+	path := codexLatest(dir, codexStart+meta.Base.Rollout, codexStart+"*_"+meta.Base.Rollout)
+	if path != "" && !seen[path] {
+		if lines, err := t.codexLines(dir, path, meta.Base.End, seen); err == nil {
 			return lines
 		}
 	}
-	t.unread("thread %s, which this one was forked from, cannot be read, so nothing before the fork is known", meta.Base.Thread)
+	t.unread("rollout %s, which this one continues, cannot be read, so nothing before it is known", meta.Base.Rollout)
 	return nil
 }
 
