@@ -44,6 +44,19 @@ type codexItem struct {
 
 type codexContent struct{ Type, Text string }
 
+type codexEvent struct {
+	Type  string
+	Turn  string `json:"turn_id"`
+	Error json.RawMessage
+	Turns int `json:"num_turns"`
+	// A message is in the item, or in a legacy thread in the event itself.
+	Item struct {
+		ID, Delivery string
+		Content      []codexContent
+	}
+	Message, Delivery string
+}
+
 func listCodex(ctx context.Context, dir string, limit int) ([]Saved, error) {
 	rows, err := codexThreads(ctx, dir, " ORDER BY updated_at DESC")
 	if errors.Is(err, os.ErrNotExist) {
@@ -311,15 +324,13 @@ func (t *transcript) codex(line codexLine, raw json.RawMessage) {
 		return
 	}
 	t.add(record)
+	if line.Type == "event_msg" && record.Kind == MessageRecord {
+		t.hide()
+	}
 }
 
 func (t *transcript) codexEvent(payload json.RawMessage, record *Record) {
-	var event struct {
-		Type  string
-		Turn  string `json:"turn_id"`
-		Error json.RawMessage
-		Turns int `json:"num_turns"`
-	}
+	var event codexEvent
 	json.Unmarshal(payload, &event)
 	switch event.Type {
 	case "task_started", "turn_started":
@@ -335,6 +346,18 @@ func (t *transcript) codexEvent(payload json.RawMessage, record *Record) {
 	case "thread_rolled_back":
 		t.rollBack(event.Turns)
 		record.Turn = ""
+	case "agent_message":
+		event.Item.Delivery, event.Item.Content = event.Delivery, []codexContent{{Text: event.Message}}
+		fallthrough
+	case "item_completed":
+		// A tool showed this one to the user. Others repeat a response item.
+		if event.Item.Delivery != "async" {
+			break
+		}
+		record.ID, record.Kind, record.Role = event.Item.ID, MessageRecord, AssistantRole
+		for _, c := range event.Item.Content {
+			record.Parts = append(record.Parts, Part{Kind: TextPart, Text: c.Text})
+		}
 	}
 }
 
