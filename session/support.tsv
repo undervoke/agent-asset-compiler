@@ -2,7 +2,7 @@ protocol	feature	surface	support	min_version	verified_version	note
 identity	current	opencode	native	""	2.5.1	""
 identity	current	antigravity-cli	native	""	1.6.1	""
 identity	current	claude-code	native	""	2.1.353	""
-identity	current	codex-desktop	native	""	0.179.0-alpha.5.1	""
+identity	current	codex-desktop	native	""	0.180.0-alpha.5	""
 identity	current	pi	native	""	1.10.0	""
 identity	current	cursor-sdk	unsupported	""	""	exports no session ID to its tools
 identity	current	antigravity-acp	native	""	1.6.1	""
@@ -11,7 +11,7 @@ identity	current	pi-rpc	native	""	1.10.0	""
 connection	route	opencode	native	""	2.5.1	sessions of the background service only
 connection	route	antigravity-cli	native	""	1.6.1	a session started with --gemini_dir needs Host.GeminiDir
 connection	route	claude-code	native	2.1.224	2.1.353	""
-connection	route	codex-desktop	native	""	0.179.0-alpha.5.1	a stored thread; whether Desktop has it open is not visible
+connection	route	codex-desktop	native	""	0.180.0-alpha.5	a stored thread; whether Desktop has it open is not visible
 connection	route	pi	adapter	""	1.10.0	needs message.PiReceiver installed
 connection	route	cursor-sdk	unsupported	""	""	only the process that launched the worker holds its streams
 connection	route	antigravity-acp	unsupported	""	""	only the process that launched the worker holds its streams
@@ -29,7 +29,7 @@ connection	closed	pi-rpc	unsupported	""	""	""
 session_catalog	list	opencode	native	""	2.5.1	""
 session_catalog	list	antigravity-cli	native	""	1.6.1	""
 session_catalog	list	claude-code	native	""	2.1.354	""
-session_catalog	list	codex-desktop	native	""	0.179.0-alpha.5.1	""
+session_catalog	list	codex-desktop	native	""	0.180.0-alpha.5	""
 session_catalog	list	pi	native	""	1.10.0	""
 session_catalog	list	cursor-sdk	native	""	""	a JsonlLocalAgentStore only; its directory has no default
 session_catalog	list	antigravity-acp	native	""	1.6.1	""
@@ -38,7 +38,7 @@ session_catalog	list	pi-rpc	native	""	1.10.0	""
 conversation_history	records	opencode	native	""	2.5.1	""
 conversation_history	records	antigravity-cli	adapter	""	1.6.1	a cancelled turn is stored like one whose process ended
 conversation_history	records	claude-code	adapter	""	2.1.354	""
-conversation_history	records	codex-desktop	adapter	""	0.179.0-alpha.5.1	thread_rolled_back records follow the stored format; 0.179.0-alpha.5.1 offers no call that writes one
+conversation_history	records	codex-desktop	adapter	""	0.180.0-alpha.5	thread_rolled_back records follow the stored format; 0.180.0-alpha.5 offers no call that writes one
 conversation_history	records	pi	adapter	""	1.10.0	""
 conversation_history	records	cursor-sdk	adapter	""	""	follows a store that the SDK loads, not one that the Cursor service wrote; tools other than the shell can lack arguments and results
 conversation_history	records	antigravity-acp	adapter	""	1.6.1	a cancelled turn is stored like one whose process ended
@@ -47,7 +47,7 @@ conversation_history	records	pi-rpc	adapter	""	1.10.0	""
 conversation_history	context	opencode	adapter	""	2.5.1	a summary that only the provider can read is reported as unreadable
 conversation_history	context	antigravity-cli	adapter	""	""	the files are those of antigravity-acp, which the case ran on
 conversation_history	context	claude-code	adapter	""	""	the files are those of claude-stream-json, which the case ran on
-conversation_history	context	codex-desktop	adapter	""	0.179.0-alpha.5.1	a summary that only the provider can read is reported as unreadable
+conversation_history	context	codex-desktop	adapter	""	0.180.0-alpha.5	a summary that only the provider can read is reported as unreadable
 conversation_history	context	pi	adapter	""	""	the files are those of pi-rpc, which the case ran on
 conversation_history	context	cursor-sdk	adapter	""	""	follows a store that the SDK loads, not one that the Cursor service wrote; the place of a summary among the turns is not stored
 conversation_history	context	antigravity-acp	adapter	""	1.6.1	""
@@ -74,7 +74,7 @@ conversation_transfer	target	pi-rpc	adapter	""	1.10.0	resume it by its path
 inject	user	opencode	native	""	2.5.1	""
 inject	user	antigravity-cli	unsupported	""	""	agentapi --as-user is limited to sidecars
 inject	user	claude-code	unsupported	""	""	the inbox presents every message as another session
-inject	user	codex-desktop	native	""	0.179.0-alpha.5.1	""
+inject	user	codex-desktop	native	""	0.180.0-alpha.5	""
 inject	user	pi	adapter	""	1.10.0	""
 inject	user	cursor-sdk	native	""	""	""
 inject	user	antigravity-acp	native	""	1.6.1	""
@@ -110,7 +110,7 @@ inject	next_action	pi-rpc	native	""	1.10.0	""
 inject	next_turn	opencode	native	""	2.5.1	""
 inject	next_turn	antigravity-cli	unknown	""	""	""
 inject	next_turn	claude-code	native	""	2.1.353	""
-inject	next_turn	codex-desktop	native	""	0.179.0-alpha.5.1	the queue of a thread whose last turn was interrupted waits until the thread is continued; seen on the App Server of the bundled CLI
+inject	next_turn	codex-desktop	native	""	0.180.0-alpha.5	the queue of a thread whose last turn was interrupted waits until the thread is continued; seen on the App Server of the bundled CLI
 inject	next_turn	pi	adapter	""	1.10.0	""
 inject	next_turn	cursor-sdk	adapter	""	""	waits for the run to end
 inject	next_turn	antigravity-acp	unknown	""	""	""
@@ -137,7 +137,7 @@ wake	start	pi-rpc	unsupported	""	""	not needed: accepted input starts the sessio
 receipt	accepted	opencode	native	""	2.5.1	the session inbox
 receipt	accepted	antigravity-cli	native	""	1.6.1	the message record of the conversation
 receipt	accepted	claude-code	native	""	2.1.353	the transcript; for one sent during a turn only when the turn takes it
-receipt	accepted	codex-desktop	native	""	0.179.0-alpha.5.1	the thread queue, then the turn
+receipt	accepted	codex-desktop	native	""	0.180.0-alpha.5	the thread queue, then the turn
 receipt	accepted	pi	adapter	""	1.10.0	the receiver extension
 receipt	accepted	cursor-sdk	native	""	""	the SDK call, whose run can still fail
 receipt	accepted	antigravity-acp	native	""	1.6.1	the prompt request; for one sent during a turn only when the turn ends
