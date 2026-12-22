@@ -81,11 +81,15 @@ func (r *rig) merge(name string, value any, key ...string) {
 	r.writeJSON(name, config)
 }
 
-// registerJSON adds the connection beside the settings a plan put in the entry.
+// registerJSON adds the connections beside the settings a plan put in the entries.
 func (r *rig) registerJSON(name string) {
-	r.merge(name, os.Args[0], "mcpServers", "my-marks", "command")
-	r.merge(name, []string{"mcp", r.home}, "mcpServers", "my-marks", "args")
+	for _, server := range registeredServers {
+		r.merge(name, os.Args[0], "mcpServers", server, "command")
+		r.merge(name, []string{"mcp", r.home, server}, "mcpServers", server, "args")
+	}
 }
+
+var registeredServers = []string{"my-marks", "off"}
 
 // A stale exposure key leaves the actual declaration different from the path
 // Through reports. A known name can still be called. Delete with Exposure.Reach.
@@ -93,7 +97,8 @@ func (r *rig) reach(surface session.Surface, path tool.Path, condition tool.Cond
 	r.t.Helper()
 	marks := []tool.Server{{Name: "marks", As: "my-marks", Tools: []string{"beta-tool"}}}
 	access := tool.Access{Target: tool.Target{Server: "marks"}, Paths: []tool.Path{path}}
-	plan, err := tool.Expose(surface, tool.Exposure{Reach: []tool.Access{access}}, marks)
+	start := map[string]tool.State{"marks": tool.Enabled, "off": tool.Disabled}
+	plan, err := tool.Configure(surface, tool.Exposure{Reach: []tool.Access{access}}, start, marks)
 	args := r.apply(surface, plan, err)
 	if got := plan.Results[0].Through(condition); !reflect.DeepEqual(got.Paths, want) {
 		r.t.Fatalf("want paths %v, got %+v", want, got)
@@ -106,6 +111,15 @@ func (r *rig) reached(declared bool) {
 	// Claude Code CLI may connect to MCP only after the first request.
 	if got := r.m.has(1, "leaves the mark of beta-tool"); got != declared || !r.exists("ran-beta-tool") {
 		r.t.Errorf("declared: %v, ran: %v", got, r.exists("ran-beta-tool"))
+	}
+}
+
+// A start key that is misspelled, or that the harness no longer reads, runs the
+// command of a server that the user turned off. Delete with tool.Configure.
+func (r *rig) keptOff() {
+	r.t.Helper()
+	if r.exists("started-off") {
+		r.t.Error("the disabled server started")
 	}
 }
 
@@ -126,16 +140,20 @@ func TestPiRPCReach(t *testing.T) {
 	r.registerJSON(".pi/agent/mcp.json")
 	r.prompt(piRPC(r, args...))
 	r.reached(true)
+	r.keptOff()
 }
 
 func TestOpenCodeReach(t *testing.T) {
 	r := openCodeRig(t)
 	r.m.script = []reply{{Tool: "my-marks_beta-tool"}}
 	r.reach(session.OpenCode, tool.Declared, tool.Condition{"execute": "allow"}, []tool.Path{tool.Declared})
-	r.merge(".config/opencode/opencode.json", "local", "mcp", "servers", "my-marks", "type")
-	r.merge(".config/opencode/opencode.json", []string{os.Args[0], "mcp", r.home}, "mcp", "servers", "my-marks", "command")
+	for _, server := range registeredServers {
+		r.merge(".config/opencode/opencode.json", "local", "mcp", "servers", server, "type")
+		r.merge(".config/opencode/opencode.json", []string{os.Args[0], "mcp", r.home, server}, "mcp", "servers", server, "command")
+	}
 	r.promptOpenCode()
 	r.reached(true)
+	r.keptOff()
 }
 
 func TestCodexReach(t *testing.T) {
@@ -143,10 +161,13 @@ func TestCodexReach(t *testing.T) {
 	r.m.script = []reply{{Tool: "beta_tool", Namespace: "mcp__my_marks"}}
 	// The model of the rig has no program to call tools from.
 	r.reach(session.CodexDesktop, tool.Scripted, tool.Condition{"tool_mode": "direct", "tool_search": "off"}, []tool.Path{})
-	r.toml(".codex/config.toml", os.Args[0], "mcp_servers", "my-marks", "command")
-	r.toml(".codex/config.toml", []string{"mcp", r.home}, "mcp_servers", "my-marks", "args")
+	for _, server := range registeredServers {
+		r.toml(".codex/config.toml", os.Args[0], "mcp_servers", server, "command")
+		r.toml(".codex/config.toml", []string{"mcp", r.home, server}, "mcp_servers", server, "args")
+	}
 	r.codexExec()
 	r.reached(false)
+	r.keptOff()
 }
 
 func TestAntigravityACPReach(t *testing.T) {

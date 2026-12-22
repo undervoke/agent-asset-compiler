@@ -246,13 +246,25 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	}),
 	"tool.expose": method(func(_ call, p struct {
 		Surface  session.Surface
-		Exposure struct {
-			Show, Hide []target
-			Reach      []tool.Access
-		}
-		Servers []tool.Server
+		Exposure exposure
+		Servers  []tool.Server
 	}) (any, error) {
-		return plan(tool.Expose(p.Surface, tool.Exposure{Show: targets(p.Exposure.Show), Hide: targets(p.Exposure.Hide), Reach: p.Exposure.Reach}, p.Servers))
+		return plan(tool.Expose(p.Surface, p.Exposure.targets(), p.Servers))
+	}),
+	"tool.configure": method(func(_ call, p struct {
+		Surface  session.Surface
+		Exposure exposure
+		Start    map[string]tool.State
+		Servers  []tool.Server
+	}) (any, error) {
+		return plan(tool.Configure(p.Surface, p.Exposure.targets(), p.Start, p.Servers))
+	}),
+	"tool.readToggle": method(func(_ call, p struct {
+		Surface session.Surface
+		Scope   string
+		Entry   any
+	}) (any, error) {
+		return tool.ReadToggle(p.Surface, p.Scope, p.Entry)
 	}),
 	"tool.permit": method(func(_ call, p struct {
 		Surface session.Surface
@@ -350,6 +362,15 @@ func targets(results []target) (list []tool.Target) {
 		list = append(list, r.Target)
 	}
 	return list
+}
+
+type exposure struct {
+	Show, Hide []target
+	Reach      []tool.Access
+}
+
+func (e exposure) targets() tool.Exposure {
+	return tool.Exposure{Show: targets(e.Show), Hide: targets(e.Hide), Reach: e.Reach}
 }
 
 // reached is a connection as the caller holds it: without its route, which is

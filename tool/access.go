@@ -151,7 +151,7 @@ func (p *planner) reach(access Access) Result {
 		limit = "only the tools of an MCP server have paths to choose from"
 	case len(access.Paths) == 0:
 		limit = "without a path the model could not find the tool, which is what Hide asks for"
-	case p.requests(Hide, t):
+	case p.closed(t):
 		limit = "the same request hides it"
 	case t.Tool != "" && p.narrowed(t.Server) != nil && !slices.Contains(p.shown, t):
 		limit = "the same request shows only other tools of this server"
@@ -167,6 +167,14 @@ func (p *planner) reach(access Access) Result {
 		return p.reached(t, access.Paths, chosen)
 	}
 	return Result{Limits: []string{limit}}
+}
+
+// closed reports whether a Hide leaves the paths to a target without use, also
+// after the server is enabled again.
+func (p *planner) closed(t Target) bool {
+	return slices.ContainsFunc(p.rules, func(r Rule) bool {
+		return r.Effect == Hide && r.covers(t) && !(p.revives && r.Tool == "")
+	})
 }
 
 // narrowed returns the tools a server shows where it shows no other.
@@ -216,7 +224,7 @@ func (p *planner) reached(t Target, paths []Path, w way) Result {
 	// the server.
 	own := slices.DeleteFunc(slices.Clone(p.reaches), func(other Target) bool { return t.Tool != "" || other.Server != t.Server || other.Tool == "" })
 	for _, target := range targets {
-		if !slices.Contains(own, target) && !p.requests(Hide, target) {
+		if !slices.Contains(own, target) && !p.closed(target) {
 			setting.write(p, target, w.setting)
 		}
 	}

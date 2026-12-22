@@ -92,6 +92,55 @@ export interface Plan {
   /** What only a hook can do: bind a command that answers with `guard` of `hook` and these rules, which need no servers. */
   guard?: GuardRule[];
   results: Result[];
+  /** Only in a plan of `configure`. */
+  servers?: ServerPlan[];
+}
+
+/** What a plan guarantees about a server as a whole. */
+export interface ServerPlan {
+  server: string;
+  /** As requested. */
+  start?: "enabled" | "disabled";
+  /** The key that `start` is written to. Missing means that nothing is written for it, and `limits` tells why. */
+  mechanism?: string;
+  /** The harness neither launches the server nor connects to it by itself, whether `start` or a hide sees to that. */
+  launch_prevented: boolean;
+  /** The model finds none of its tools. */
+  tools_hidden: boolean;
+  /** A hide of the request uses the key that turns the server on, so that whoever enables it undoes the hide too. */
+  enabling_unhides: boolean;
+  /** How the user enables the server in the app of the harness. */
+  switch: Switch;
+  needs?: string[];
+  limits?: string[];
+}
+
+export interface Switch {
+  /** `unknown` when nobody has tried it. */
+  support: "native" | "unsupported" | "unknown";
+  /**
+   * Where the change goes: `entry` for the entry of the server, where
+   * `readToggle` finds it, `project` for a list the harness keeps for one
+   * project, or `service` for one directory until its service restarts.
+   */
+  scope?: "entry" | "project" | "service";
+  verified_version?: string;
+  note?: string;
+}
+
+/** What the entry of a server says. It is what is saved, not whether the server runs. */
+export interface Toggle {
+  /**
+   * `unset` when the entry says neither, which harnesses take for enabled,
+   * `unsupported` when the harness reads no such key in that scope, and
+   * `invalid` when the entry is missing or no object, or its key no
+   * boolean.
+   */
+  state: "enabled" | "disabled" | "unset" | "unsupported" | "invalid";
+  /** The key of the entry that decides. */
+  key?: string;
+  /** False for a disabled server that the harness starts all the same, and only hides the tools of. */
+  launch_prevented: boolean;
 }
 
 export type Result = Target & {
@@ -170,6 +219,23 @@ export function decide(surface: Surface, rules: GuardRule[], toolCall: Call, ser
 
 export function expose(surface: Surface, exposure: Exposure, servers?: Server[]): Promise<Plan> {
   return call("tool.expose", { surface, exposure, servers });
+}
+
+/**
+ * Is `expose` that also plans which servers the harness starts with a session,
+ * by name: a disabled one stays registered but is neither launched nor connected
+ * to. A server that `start` leaves out keeps its key. A hide wins over
+ * `enabled`, and `reach` counts once a server that is off is on again.
+ * `Plan.servers` reports each server that `start` names or that is hidden as a
+ * whole.
+ */
+export function configure(surface: Surface, exposure: Exposure, start: Record<string, "enabled" | "disabled">, servers?: Server[]): Promise<Plan> {
+  return call("tool.configure", { surface, exposure, start, servers });
+}
+
+/** Reads the entry of one server, as parsed from the file of a scope that `resolve` locates. */
+export function readToggle(surface: Surface, scope: Scope, entry: unknown): Promise<Toggle> {
+  return call("tool.readToggle", { surface, scope, entry });
 }
 
 export function permit(surface: Surface, rules: Rule[], servers?: Server[]): Promise<Plan> {

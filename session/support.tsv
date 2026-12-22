@@ -370,13 +370,40 @@ tool_exposure	show_mcp	claude-stream-json	adapter	""	2.1.353	""
 tool_exposure	show_mcp	pi-rpc	native	""	1.10.0	""
 tool_exposure	reach	opencode	native	""	2.5.1	not searched
 tool_exposure	reach	antigravity-cli	native	""	1.6.1	not scripted
-tool_exposure	reach	claude-code	native	""	2.1.353	not scripted
-tool_exposure	reach	codex-desktop	native	""	0.179.0-alpha.5.1	the model decides which paths there are; checked with the bundled CLI, not Codex Desktop
+tool_exposure	reach	claude-code	native	""	2.1.355	not scripted
+tool_exposure	reach	codex-desktop	native	""	0.179.0	the model decides which paths there are; checked with the bundled CLI, not Codex Desktop
 tool_exposure	reach	pi	native	""	1.10.0	""
 tool_exposure	reach	cursor-sdk	unsupported	""	""	""
-tool_exposure	reach	antigravity-acp	native	""	1.6.1	not scripted; servers in mcp_config.json only
+tool_exposure	reach	antigravity-acp	native	""	1.6.2	not scripted; servers in mcp_config.json only
 tool_exposure	reach	claude-stream-json	native	""	2.1.353	not scripted
-tool_exposure	reach	pi-rpc	native	""	1.10.0	""
+tool_exposure	reach	pi-rpc	native	""	1.11.0	""
+mcp_server	start	opencode	native	""	2.5.1	the entry of a project counts more than that of the user
+mcp_server	start	antigravity-cli	unsupported	""	""	the harness launches a disabled server too and only hides its tools, which a Hide of the server asks for
+mcp_server	start	claude-code	unsupported	""	""	the harness starts every server of the user; it keeps a list per project of those to leave out, which is not written
+mcp_server	start	codex-desktop	native	""	0.179.0	the entry of a project counts more than that of the user; checked with the bundled CLI, not Codex Desktop
+mcp_server	start	pi	native	""	1.11.0	the entry of a project counts more than that of the user
+mcp_server	start	cursor-sdk	unsupported	""	""	the SDK starts every server it is given
+mcp_server	start	antigravity-acp	unsupported	""	""	the harness launches a disabled server too and only hides its tools, which a Hide of the server asks for
+mcp_server	start	claude-stream-json	unsupported	""	""	the harness starts every server of the user; it keeps a list per project of those to leave out, which is not written
+mcp_server	start	pi-rpc	native	""	1.11.0	the entry of a project counts more than that of the user
+mcp_server	toggle	opencode	native	""	2.5.1	""
+mcp_server	toggle	antigravity-cli	native	""	1.6.2	disabled only hides the tools
+mcp_server	toggle	claude-code	unsupported	""	""	the entry has no such key
+mcp_server	toggle	codex-desktop	native	""	0.179.0	checked with the bundled CLI, not Codex Desktop
+mcp_server	toggle	pi	native	""	1.11.0	""
+mcp_server	toggle	cursor-sdk	unsupported	""	""	the entry has no such key
+mcp_server	toggle	antigravity-acp	native	""	1.6.2	disabled only hides the tools; servers in mcp_config.json only
+mcp_server	toggle	claude-stream-json	unsupported	""	""	the entry has no such key
+mcp_server	toggle	pi-rpc	native	""	1.11.0	""
+mcp_server	switch	opencode	native	""	2.5.1	/mcps; no file shows the change
+mcp_server	switch	antigravity-cli	native	""	1.6.2	/mcp deletes the key
+mcp_server	switch	claude-code	native	""	2.1.355	/mcp turns off for one project what the user configured, and on again
+mcp_server	switch	codex-desktop	unknown	""	""	only seen in the source of its settings page; the bundled CLI saves such a change in config.toml
+mcp_server	switch	pi	native	""	1.11.0	/mcp deletes the key of the user, or sets it for the project
+mcp_server	switch	cursor-sdk	unsupported	""	""	a worker has no app to do it in
+mcp_server	switch	antigravity-acp	unsupported	""	""	a worker has no app to do it in; Antigravity CLI changes the same entry
+mcp_server	switch	claude-stream-json	unsupported	""	""	a worker has no app to do it in
+mcp_server	switch	pi-rpc	unsupported	""	""	a worker has no app to do it in; Pi CLI changes the same entry
 tool_permission	allow	opencode	native	""	2.5.1	""
 tool_permission	allow	antigravity-cli	native	""	1.6.1	""
 tool_permission	allow	claude-code	native	""	2.1.353	""

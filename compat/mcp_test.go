@@ -11,8 +11,10 @@ import (
 	"github.com/undervoke/agent-protocol-kit/session"
 )
 
-// serveMCP offers one tool that leaves a mark when called.
-func serveMCP(dir string, _ session.Surface) error {
+// serveMCP offers one tool that leaves a mark when called. The server leaves one
+// under its name when it starts.
+func serveMCP(dir string, name session.Surface) error {
+	os.WriteFile(filepath.Join(dir, "started-"+string(name)), nil, 0o600)
 	lines := bufio.NewScanner(os.Stdin)
 	for lines.Scan() {
 		var request struct {

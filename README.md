@@ -10,7 +10,7 @@ This is a personal project: it covers what my own tools need, and the API may ch
 | `message` | Sends a message into a session and wakes it when idle |
 | `skill` | Compiles one skill for each agent and finds where to install it |
 | `hook` | Runs one command on tool, session start and stop events |
-| `tool` | Names tools the same way everywhere and hides, allows, asks about or denies them |
+| `tool` | Names tools the same way everywhere and hides, allows, asks about or denies them, and sets which MCP servers start with a session |
 | `model` | Lists the models an agent offers, with their context windows and effort values, and sets where it compacts by itself |
 
 ## Supported agents

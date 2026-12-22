@@ -83,6 +83,8 @@ type Plan struct {
 	// no description of the servers.
 	Guard   []Rule   `json:"guard,omitempty"`
 	Results []Result `json:"results"`
+	// Servers is only in a plan of Configure.
+	Servers []ServerPlan `json:"servers,omitempty"`
 }
 
 // Result reports one request.
@@ -117,6 +119,7 @@ type planner struct {
 	shown    []Target        // tools whose servers show no other
 	reaches  []Target        // of every Reach
 	opened   []Target        // of the Reaches that are honored
+	revives  bool            // a server hidden as a whole can be enabled again
 	flags    []string        // order of lists
 	lists    map[string][]string
 	policy   strings.Builder // Codex command rules
@@ -152,6 +155,16 @@ var encoders = map[string]func(*planner, Rule) Result{
 
 // Expose converts what the model may discover.
 func Expose(surface session.Surface, exposure Exposure, servers []Server) (Plan, error) {
+	p, err := discover(surface, exposure, servers, false)
+	if err != nil {
+		return Plan{}, err
+	}
+	return p.finish(), nil
+}
+
+// discover plans an Exposure. With revives, a Reach is planned for a server that
+// is hidden as a whole too.
+func discover(surface session.Surface, exposure Exposure, servers []Server, revives bool) (*planner, error) {
 	var rules []Rule
 	for _, t := range exposure.Show {
 		rules = append(rules, Rule{Target: t, Effect: Show})
@@ -161,8 +174,9 @@ func Expose(surface session.Surface, exposure Exposure, servers []Server) (Plan,
 	}
 	p, err := newPlanner(surface, rules, servers)
 	if err != nil {
-		return Plan{}, err
+		return nil, err
 	}
+	p.revives = revives
 	narrowed := map[string]bool{} // groups, by server or "" for built-ins
 	for i, r := range p.rules[:len(exposure.Show)] {
 		result := p.expose(r)
@@ -183,7 +197,7 @@ func Expose(surface session.Surface, exposure Exposure, servers []Server) (Plan,
 		p.add(rules[len(exposure.Show)+i], p.expose(r))
 	}
 	p.reachAll(exposure.Reach, servers)
-	return p.finish(), nil
+	return p, nil
 }
 
 // visible is the mechanism for a server shown as a whole, which hides nothing.
