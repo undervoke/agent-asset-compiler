@@ -46,11 +46,9 @@ export interface CursorCompacted {
 }
 
 /**
- * Asks an agent of the Cursor SDK to summarize its conversation now, from the
- * process that owns it. `run` is the agent's latest run, or undefined. It
- * waits for a running run to end, then settles once the summary run ends.
- * `signal` cancels the summary run. It throws only for an agent that is busy
- * with a run the caller started itself.
+ * Asks an idle agent of the Cursor SDK to summarize its conversation now,
+ * from the process that owns it. `run` is kept for call compatibility.
+ * `signal` cancels the summary run. The SDK can reject a busy agent.
  */
 export function compact<R extends SummaryRun>(
   agent: SummarizingAgent<R>, run: Run | undefined, options?: { signal?: AbortSignal },

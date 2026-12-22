@@ -140,12 +140,20 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 		}
 		return worker.Recheck(p.Receipt), nil
 	}),
-	"compact.judge": method(func(_ call, p struct {
-		Before  session.Conversation
-		After   session.Conversation
-		Signals message.CompactSignals
-	}) (any, error) {
-		return message.JudgeCompaction(p.Before, p.After, p.Signals), nil
+	"compact.cursor": method(func(c call, p struct{ Selection session.Selection }) (any, error) {
+		before, err := session.Read(c, p.Selection)
+		if err != nil {
+			return nil, err
+		}
+		var signals message.CompactSignals
+		if err := c.ask(c, c.id, nil, &signals); err != nil {
+			return nil, err
+		}
+		after, err := session.Read(c, p.Selection)
+		if err != nil {
+			return nil, err
+		}
+		return message.JudgeCompaction(before, after, signals), nil
 	}),
 	"worker.observe": method(func(c call, p struct {
 		Worker int

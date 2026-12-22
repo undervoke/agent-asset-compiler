@@ -1,7 +1,7 @@
 /** Injects input into agent sessions and reports what is known about its acceptance. */
 import { randomUUID } from "node:crypto";
 import { call, Ended, writers, type CallOptions } from "./rpc.js";
-import { read, type Capability, type Compaction, type Connection, type HostOptions, type Selection, type Surface } from "./session.js";
+import type { Capability, Compaction, Connection, HostOptions, Selection, Surface } from "./session.js";
 import type { Run, SummarizingAgent, SummaryRun } from "./message/cursor.mjs";
 
 /** Whom the agent sees as the author: the user, or input marked as not typed by the user. */
@@ -252,11 +252,10 @@ class Turn {
 }
 
 /**
- * Asks an agent of the Cursor SDK to compact its saved conversation now, from
- * the process that owns the agent. The SDK keeps the run in that process, so
- * this reads the session before and after and lets Go judge what was stored.
- * If supplied, `ask.model` must match the agent's configured model.
- * `run` is the agent's latest run, or undefined. The signal cancels
+ * Asks an idle agent of the Cursor SDK to compact its saved conversation now,
+ * from the process that owns the agent. Go reads the session before and after
+ * to judge what was stored. If supplied, `ask.model` must match the agent's
+ * configured model. `run` is kept for call compatibility. The signal cancels
  * the summary run.
  */
 export async function compactCursor<R extends SummaryRun>(
@@ -273,15 +272,15 @@ export async function compactCursor<R extends SummaryRun>(
   if (selection.store.surface !== "cursor-sdk" || selection.id !== agent.agentId) {
     throw new Error(`the saved session must belong to Cursor SDK agent ${agent.agentId}`);
   }
-  const before = await read(selection, { signal });
-  const { compact } = await import("./message/cursor.mjs");
-  const raw = await compact(agent, run, { signal });
-  const after = await read(selection);
-  return call("compact.judge", {
-    before, after,
-    signals: {
-      outcome: raw.outcome, reason: raw.reason, fallback: raw.fallback ?? false,
+  signal?.throwIfAborted();
+  const asked = async () => {
+    const { compact } = await import("./message/cursor.mjs");
+    const raw = await compact(agent, run, { signal });
+    return {
+      ...raw,
       model_selected: model ? `the agent is configured with model ${model}` : "",
-    },
-  });
+    };
+  };
+  // Go needs the callback to settle before reading the store, even after an abort.
+  return call("compact.cursor", { selection }, { asked });
 }
