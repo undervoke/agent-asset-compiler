@@ -3,6 +3,7 @@
 package host
 
 import (
+	"crypto/rand"
 	"encoding/csv"
 	"fmt"
 	"io"
@@ -99,4 +100,12 @@ func Stop(cmd *exec.Cmd, stdin io.Closer) {
 	kill := time.AfterFunc(2*time.Second, func() { cmd.Process.Kill() })
 	defer kill.Stop()
 	cmd.Wait()
+}
+
+// UUID returns a random one, of version 4.
+func UUID() string {
+	var b [16]byte
+	rand.Read(b[:])
+	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+	return strings.ToLower(fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]))
 }

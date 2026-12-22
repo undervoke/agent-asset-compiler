@@ -4,13 +4,12 @@ package message
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
+	"github.com/undervoke/agent-protocol-kit/internal/host"
 	"github.com/undervoke/agent-protocol-kit/session"
 )
 
@@ -189,7 +188,7 @@ func prepare(surface session.Surface, supports session.Capabilities, m Message) 
 		r.Preference = Steer
 	}
 	if r.MessageID == "" {
-		r.MessageID = newUUID()
+		r.MessageID = host.UUID()
 	}
 	for _, timing := range timings {
 		if supports.Supports("inject", string(timing)) {
@@ -198,13 +197,6 @@ func prepare(surface session.Surface, supports session.Capabilities, m Message) 
 		}
 	}
 	return r, nil
-}
-
-func newUUID() string {
-	var b [16]byte
-	rand.Read(b[:])
-	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-	return strings.ToLower(fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]))
 }
 
 // poll repeats check until it finds evidence or the wait ends.
