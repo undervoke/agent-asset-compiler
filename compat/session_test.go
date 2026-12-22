@@ -46,7 +46,8 @@ func (r *rig) recipient() session.Identity {
 
 func (r *rig) deliver(id session.Identity, kind message.Kind, request int) {
 	r.t.Helper()
-	receipt, err := message.Inject(context.Background(), r.connect(id), message.Message{Kind: kind, Text: "SESSION-1"})
+	c := r.connect(id)
+	receipt, err := message.Inject(context.Background(), c, message.Message{Kind: kind, Text: "SESSION-1"})
 	if err != nil || !receipt.Submitted || receipt.Outcome != message.Accepted || receipt.Wake.Outcome != message.WakeImplicit {
 		r.t.Fatalf("receipt: %+v %v", receipt, err)
 	}
@@ -57,6 +58,7 @@ func (r *rig) deliver(id session.Identity, kind message.Kind, request int) {
 	if got := r.recipient(); got != id {
 		r.t.Fatalf("sent to %+v, received by %+v", id, got)
 	}
+	r.stores(c, "SESSION-1")
 }
 
 func TestClaudeInteractiveSession(t *testing.T) {
@@ -112,4 +114,5 @@ func TestCodexSession(t *testing.T) {
 	if !r.m.has(2, "SESSION-1") {
 		t.Fatal("the resumed thread did not receive the queued message")
 	}
+	r.stores(c, "SESSION-1")
 }

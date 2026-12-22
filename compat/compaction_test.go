@@ -11,7 +11,8 @@ import (
 )
 
 // The cases below check that a harness starts to compact where model.CompactAt
-// says. Delete them with model.CompactAt.
+// says, and that session.Read finds what it then keeps. Delete them with
+// model.CompactAt, unless session still reads compactions.
 
 // compacts fills the context in one turn up to a little below the target, and
 // then a little above it. run starts the turn with the options of the plan.
@@ -26,6 +27,7 @@ func (r *rig) compacts(surface session.Surface, target models.Target, call func(
 	below.Used, above.Used = target.Tokens-500, target.Tokens+500
 	r.m.script = []reply{below, above, {Text: "end"}}
 	run(args)
+	r.keeps(surface, 2)
 	if c.Starts != target.Tokens || r.m.has(1, summarized) || !r.m.has(2, summarized) {
 		r.t.Errorf("starts at %d; compacted below the target: %v, above it: %v", c.Starts, r.m.has(1, summarized), r.m.has(2, summarized))
 	}

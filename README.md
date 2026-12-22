@@ -6,7 +6,7 @@ This is a personal project: it covers what my own tools need, and the API may ch
 
 | Package | What it does |
 |---|---|
-| `session` | Identifies the current session and connects to another |
+| `session` | Identifies the current session, connects to another, and lists and reads saved ones |
 | `message` | Sends a message into a session and wakes it when idle |
 | `skill` | Compiles one skill for each agent and finds where to install it |
 | `hook` | Runs one command on tool, session start and stop events |

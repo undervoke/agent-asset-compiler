@@ -27,8 +27,9 @@ func (r *rig) pack() {
 	}
 }
 
-// A field rename between the npm package and Go can make the hook fail open.
-// Delete with Pi CLI RPC support in the npm hook adapter.
+// A field rename between the npm package and Go can make the hook fail open, or
+// a call of session fail that Go callers can make. Delete each half with its
+// module of the npm package.
 func TestPiRPCDeny(t *testing.T) {
 	r := piRig(t)
 	r.m.script = []reply{piTool("cd . && touch denied")}

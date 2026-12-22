@@ -1,4 +1,4 @@
-/** Names agent sessions, finds the route into one, and reports what the surface it runs on supports. */
+/** Names agent sessions, finds the route into one, reports what the surface it runs on supports, and reads saved conversations. */
 import { call, type CallOptions } from "./rpc.js";
 
 export type Harness = "opencode" | "antigravity" | "claude-code" | "codex" | "pi" | "cursor";
@@ -62,4 +62,155 @@ export function capabilities(surface: Surface, version?: string): Promise<Capabi
 export function supports(capabilities: Capability[], protocol: string, feature: string): boolean {
   const row = capabilities.find((row) => row.protocol === protocol && row.feature === feature);
   return row?.support === "native" || row?.support === "adapter";
+}
+
+/** Where one surface keeps its sessions. */
+export interface Store {
+  surface: Surface;
+  /**
+   * By harness: the configuration directory of Claude Code, `CODEX_HOME`, the directory of
+   * `opencode.db`, the session directory of Pi, the `--gemini_dir` of Antigravity, and the
+   * directory given to the `JsonlLocalAgentStore` of the Cursor SDK.
+   */
+  dir: string;
+}
+
+/** A stored session. Whether it runs or takes messages, only `connect` tells. */
+export interface Saved extends Identity {
+  /** The file that holds the session, alone or among others. */
+  path: string;
+  title?: string;
+  /** The project the session works in. */
+  cwd?: string;
+  updated_at?: string;
+}
+
+/** A point in a saved session, from `mark`. */
+export interface Reference {
+  position?: string;
+  /** For a session that has nothing stored yet, which `mark` does not find. */
+  new?: boolean;
+}
+
+/** One input that the caller sent. It needs `id` or `before`: an earlier prompt can have the same text. */
+export interface Input {
+  /** The ID it was sent with, if the harness keeps it: the UUID of a message to Claude Code, or the ID that OpenCode returned. */
+  id?: string;
+  /** Where the session stood right before the input. */
+  before?: Reference;
+  /** Exactly what was sent, with everything the caller wrapped it in. */
+  text?: string;
+}
+
+/** A saved session, by its ID or its path, and how much of it counts. */
+export interface Selection {
+  store: Store;
+  id?: string;
+  /** OpenCode and the Cursor SDK keep all sessions in the same files, so they need `id`. */
+  path?: string;
+  /** Also takes the turns that failed, were interrupted or are in progress. */
+  unfinished?: boolean;
+  /** An input that the caller will send again, to leave out of the context. */
+  retry?: Input;
+}
+
+/** From an input to its outcome. */
+export interface Turn {
+  id: string;
+  /** `in_progress` is a last turn without a stored outcome: it runs, or its process ended before it could store one. */
+  state: "completed" | "failed" | "interrupted" | "in_progress";
+}
+
+export interface Part {
+  kind: "text" | "reasoning" | "attachment" | "tool_call" | "tool_result";
+  /** Missing for reasoning that only the provider can read. */
+  text?: string;
+  /** Of the tool, by the name its harness has for it, or of the attachment. */
+  name?: string;
+  /** Links a result to its call. */
+  call_id?: string;
+  input?: unknown;
+  failed?: boolean;
+}
+
+/** One message, compaction or other entry that the harness stored. */
+export interface StoredRecord {
+  id: string;
+  parent?: string;
+  /** `summary` stands in a context for what a compaction replaced; `other` is not interpreted. */
+  kind: "message" | "compaction" | "summary" | "other";
+  /** `system` is what the harness tells the model about itself and its environment. */
+  role?: "user" | "assistant" | "tool" | "system";
+  /** An input that the user did not write. */
+  synthetic?: boolean;
+  /** Missing between turns. */
+  turn?: string;
+  time?: string;
+  parts?: Part[];
+  /** The stored record, with binary columns of a database in base64. Missing in a context. */
+  raw?: unknown;
+}
+
+/** `unreadable` when only the provider can read the summary, or its text is missing. */
+export type SummaryState = "none" | "readable" | "unreadable";
+
+/** A point where the harness replaced the context before it. */
+export interface Compaction {
+  id: string;
+  turn?: string;
+  time?: string;
+  state: SummaryState;
+  summary?: string;
+  /** The records kept beside the summary, in the order in which the model gets them. */
+  retained?: string[];
+}
+
+/** What became of an input that the caller will send again. */
+export interface Retry {
+  /**
+   * `excluded`: the context lacks this one input and keeps the work that followed it.
+   * `not_stored`: the store lacks it, though a harness that was killed can have acted on it
+   * before it stored either. `indeterminate`: neither can be shown.
+   */
+  outcome: "excluded" | "not_stored" | "indeterminate";
+  record?: string;
+  reason?: string;
+}
+
+/** What a store holds of the active branch of a session. */
+export interface Conversation extends Saved {
+  turns: Turn[];
+  /** The stored evidence of the selected turns, including what a compaction has replaced since. */
+  records: StoredRecord[];
+  compactions: Compaction[];
+  /** What the model would get next, in its order, without what the harness adds to every request. */
+  context: {
+    records: StoredRecord[];
+    /** When `unreadable`, `records` lacks what the summary stood for. */
+    summary: SummaryState;
+    compaction?: string;
+  };
+  retry?: Retry;
+  /** What this reading could not interpret or guarantee. */
+  limits: string[];
+}
+
+/** Returns where a surface keeps its sessions by default. The Cursor SDK has no default. */
+export function store(surface: Surface, { env = process.env, signal }: HostOptions = {}): Promise<Store> {
+  return call("session.store", { env, surface }, { signal });
+}
+
+/** Lists saved sessions, the most recently changed first, up to `limit` or all. */
+export function list(store: Store, { limit = 0, signal }: CallOptions & { limit?: number } = {}): Promise<Saved[]> {
+  return call("session.list", { store, limit }, { signal });
+}
+
+/** Returns the selected part of a saved session without changing it. */
+export function read(selection: Selection, { signal }: CallOptions = {}): Promise<Conversation> {
+  return call("session.read", { selection }, { signal });
+}
+
+/** Returns where an idle session stands, right before an input whose ID its harness will not keep. */
+export function mark(store: Store, session_id: string, { signal }: CallOptions = {}): Promise<Reference> {
+  return call("session.mark", { store, session_id }, { signal });
 }

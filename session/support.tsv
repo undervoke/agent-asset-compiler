@@ -26,6 +26,42 @@ connection	closed	cursor-sdk	unsupported	""	""	""
 connection	closed	antigravity-acp	unsupported	""	""	""
 connection	closed	claude-stream-json	unsupported	""	""	""
 connection	closed	pi-rpc	unsupported	""	""	""
+session_catalog	list	opencode	native	""	2.5.1	""
+session_catalog	list	antigravity-cli	native	""	1.6.1	""
+session_catalog	list	claude-code	native	""	2.1.354	""
+session_catalog	list	codex-desktop	native	""	0.179.0-alpha.5.1	""
+session_catalog	list	pi	native	""	1.10.0	""
+session_catalog	list	cursor-sdk	native	""	""	a JsonlLocalAgentStore only; its directory has no default
+session_catalog	list	antigravity-acp	native	""	1.6.1	""
+session_catalog	list	claude-stream-json	native	""	2.1.354	""
+session_catalog	list	pi-rpc	native	""	1.10.0	""
+conversation_history	records	opencode	native	""	2.5.1	""
+conversation_history	records	antigravity-cli	adapter	""	1.6.1	a cancelled turn is stored like one whose process ended
+conversation_history	records	claude-code	adapter	""	2.1.354	""
+conversation_history	records	codex-desktop	adapter	""	0.179.0-alpha.5.1	thread_rolled_back records follow the stored format; 0.179.0-alpha.5.1 offers no call that writes one
+conversation_history	records	pi	adapter	""	1.10.0	""
+conversation_history	records	cursor-sdk	adapter	""	""	follows a store that the SDK loads, not one that the Cursor service wrote; tools other than the shell can lack arguments and results
+conversation_history	records	antigravity-acp	adapter	""	1.6.1	a cancelled turn is stored like one whose process ended
+conversation_history	records	claude-stream-json	adapter	""	2.1.354	""
+conversation_history	records	pi-rpc	adapter	""	1.10.0	""
+conversation_history	context	opencode	adapter	""	2.5.1	a summary that only the provider can read is reported as unreadable
+conversation_history	context	antigravity-cli	adapter	""	""	the files are those of antigravity-acp, which the case ran on
+conversation_history	context	claude-code	adapter	""	""	the files are those of claude-stream-json, which the case ran on
+conversation_history	context	codex-desktop	adapter	""	0.179.0-alpha.5.1	a summary that only the provider can read is reported as unreadable
+conversation_history	context	pi	adapter	""	""	the files are those of pi-rpc, which the case ran on
+conversation_history	context	cursor-sdk	adapter	""	""	follows a store that the SDK loads, not one that the Cursor service wrote; the place of a summary among the turns is not stored
+conversation_history	context	antigravity-acp	adapter	""	1.6.1	""
+conversation_history	context	claude-stream-json	adapter	""	2.1.354	""
+conversation_history	context	pi-rpc	adapter	""	1.10.0	""
+conversation_history	retry	opencode	native	""	""	by the ID of the message
+conversation_history	retry	antigravity-cli	adapter	""	""	the input needs the reference from before it and its exact text
+conversation_history	retry	claude-code	native	""	""	by the UUID of the message
+conversation_history	retry	codex-desktop	adapter	""	""	the input needs the reference from before it and its exact text
+conversation_history	retry	pi	adapter	""	""	the input needs the reference from before it and its exact text
+conversation_history	retry	cursor-sdk	adapter	""	""	the input needs the reference from before it and its exact text
+conversation_history	retry	antigravity-acp	adapter	""	""	the input needs the reference from before it and its exact text
+conversation_history	retry	claude-stream-json	native	""	""	by the UUID of the message
+conversation_history	retry	pi-rpc	adapter	""	""	the input needs the reference from before it and its exact text
 inject	user	opencode	native	""	2.5.1	""
 inject	user	antigravity-cli	unsupported	""	""	agentapi --as-user is limited to sidecars
 inject	user	claude-code	unsupported	""	""	the inbox presents every message as another session

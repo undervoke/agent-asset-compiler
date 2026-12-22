@@ -48,6 +48,28 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	}) (any, error) {
 		return p.Surface.Capabilities(p.Version)
 	}),
+	"session.store": method(func(_ call, p struct {
+		Env     environment
+		Surface session.Surface
+	}) (any, error) {
+		return p.Env.host().Store(p.Surface)
+	}),
+	"session.list": method(func(c call, p struct {
+		Store session.Store
+		Limit int
+	}) (any, error) {
+		saved, err := p.Store.List(c, p.Limit)
+		return list(saved), err
+	}),
+	"session.read": method(func(c call, p struct{ Selection session.Selection }) (any, error) {
+		return session.Read(c, p.Selection)
+	}),
+	"session.mark": method(func(c call, p struct {
+		Store     session.Store
+		SessionID string `json:"session_id"`
+	}) (any, error) {
+		return p.Store.Mark(c, p.SessionID)
+	}),
 
 	"message.inject": method(func(c call, p struct {
 		reached
