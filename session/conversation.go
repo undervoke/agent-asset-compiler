@@ -191,6 +191,8 @@ type Context struct {
 	Summary SummaryState `json:"summary"`
 	// Compaction is the ID of the one that the context starts from.
 	Compaction string `json:"compaction,omitempty"`
+	// Missing names parts of this effective context that could not be restored.
+	Missing []string `json:"missing,omitempty"`
 }
 
 // Retry is what became of an input that the caller will send again.
@@ -223,6 +225,8 @@ type transcript struct {
 	limits      []string
 	// gap is the first part that could not be read, where an input could be.
 	gap string
+	// contextMissing records losses in the stored model prompt itself.
+	contextMissing []string
 	// position is what Mark returns, unless that is the last record, and since
 	// finds the first record after it, or tells why it cannot.
 	position string
@@ -250,6 +254,8 @@ type compaction struct {
 	kept int
 	// replaced is the context that a harness stores as such, summary included.
 	replaced []Record
+	// missing names parts of the retained context that cannot be read.
+	missing []string
 	// tailFirst puts the retained records before the summary.
 	tailFirst bool
 	// anchor is the record that Claude Code puts the retained ones after.
@@ -271,6 +277,9 @@ func (t *transcript) summarize(r Record, summary string) *compaction {
 func (t *transcript) keepFrom(one *compaction, id string) int {
 	after, found := t.after(id)
 	if !found {
+		if id != "" {
+			one.missing = append(one.missing, "first retained record "+id+" is missing")
+		}
 		return one.kept
 	}
 	for _, r := range t.records[after-1:] {
@@ -514,11 +523,12 @@ func (t *transcript) base(unfinished bool) (compaction, bool) {
 
 // context puts together what the model would get.
 func (t *transcript) context(unfinished bool, from compaction, used bool) Context {
-	c := Context{Records: []Record{}, Summary: NoSummary}
+	c := Context{Records: []Record{}, Summary: NoSummary, Missing: slices.Clone(t.contextMissing)}
 	records := t.records
 	if used {
 		c.Summary, c.Compaction = from.State, from.ID
-		records = slices.Concat(t.left(from), t.records[from.at:])
+		c.Missing = append(c.Missing, from.missing...)
+		records = slices.Concat(t.left(from, &c), t.records[from.at:])
 		if from.State != ReadableSummary {
 			t.limit("the summary of compaction %s cannot be read, so the context lacks everything it stood for", from.ID)
 		}
@@ -534,11 +544,14 @@ func (t *transcript) context(unfinished bool, from compaction, used bool) Contex
 		r.Raw = nil
 		c.Records = append(c.Records, r)
 	}
+	for _, missing := range c.Missing {
+		t.limit("%s", missing)
+	}
 	return c
 }
 
 // left returns what a compaction put in the place of the records before it.
-func (t *transcript) left(by compaction) []Record {
+func (t *transcript) left(by compaction, c *Context) []Record {
 	if by.replaced != nil {
 		return by.replaced
 	}
@@ -548,7 +561,7 @@ func (t *transcript) left(by compaction) []Record {
 		if after, found := t.after(id); found {
 			retained = append(retained, t.records[after-1])
 		} else {
-			t.limit("record %s, which compaction %s kept, is missing", id, by.ID)
+			c.Missing = append(c.Missing, fmt.Sprintf("record %s, which compaction %s kept, is missing", id, by.ID))
 		}
 	}
 	if by.tailFirst {

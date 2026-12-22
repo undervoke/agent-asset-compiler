@@ -140,6 +140,13 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 		}
 		return worker.Recheck(p.Receipt), nil
 	}),
+	"compact.judge": method(func(_ call, p struct {
+		Before  session.Conversation
+		After   session.Conversation
+		Signals message.CompactSignals
+	}) (any, error) {
+		return message.JudgeCompaction(p.Before, p.After, p.Signals), nil
+	}),
 	"worker.observe": method(func(c call, p struct {
 		Worker int
 		Line   string
@@ -156,6 +163,7 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 		if err != nil {
 			return nil, nil
 		}
+		worker.EndCompactionWait()
 		worker.release()
 		c.mu.Lock()
 		defer c.mu.Unlock()
@@ -311,6 +319,34 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	}) (any, error) {
 		return model.CompactAt(p.Surface, p.Target)
 	}),
+}
+
+func prepareCompaction(c call, f frame) (func() (any, error), error) {
+	var p struct {
+		Worker int
+		Ask    message.Compaction
+	}
+	if err := decode(f.Params, &p); err != nil {
+		return nil, err
+	}
+	worker, err := c.worker(p.Worker)
+	if err != nil {
+		return nil, err
+	}
+	if f.Method == "worker.compact" {
+		wait, err := worker.BeginCompaction(c, p.Ask)
+		if err != nil {
+			return nil, err
+		}
+		return func() (any, error) { return wait() }, nil
+	}
+	write := worker.BeginCompactionCancel(c)
+	return func() (any, error) {
+		if write == nil {
+			return nil, nil
+		}
+		return nil, write()
+	}, nil
 }
 
 func method[P any](run func(call, P) (any, error)) func(call, json.RawMessage) (any, error) {

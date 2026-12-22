@@ -190,6 +190,8 @@ export interface Conversation extends Saved {
     /** When `unreadable`, `records` lacks what the summary stood for. */
     summary: SummaryState;
     compaction?: string;
+    /** Parts of the effective context that could not be restored. */
+    missing?: string[];
   };
   retry?: Retry;
   /** What this reading could not interpret or guarantee. */

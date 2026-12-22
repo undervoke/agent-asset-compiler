@@ -26,6 +26,7 @@ type Worker struct {
 	mu      sync.Mutex
 	pending []*pending          // submitted messages the worker may still report on
 	left    map[string]*pending // messages whose Inject returned before their fate was known
+	compact *compacting         // the compaction that CompactNow waits for
 }
 
 type pending struct {
@@ -40,14 +41,36 @@ type pending struct {
 // workerProtocol frames a message for one worker and reads evidence from its
 // output.
 type workerProtocol struct {
-	frame   func(w *Worker, r *Receipt) any
-	observe func(w *Worker, line []byte)
+	frame         func(w *Worker, r *Receipt) any
+	observe       func(w *Worker, line []byte)
+	compact       func(w *Worker, line []byte) // reads the signals of a compaction, while one waits
+	compactCancel func(w *Worker) any
+	// compactModel and compactFrame build the native requests for one attempt.
+	compactModel func(w *Worker, id, model string) (any, error)
+	compactFrame func(w *Worker, id string) any
 }
 
 var protocols = map[session.Surface]workerProtocol{
-	session.ClaudeStreamJSON: {frameClaudeStream, observeClaudeStream},
-	session.AntigravityACP:   {frameACP, observeACP},
-	session.PiRPC:            {framePiRPC, observePiRPC},
+	session.ClaudeStreamJSON: {
+		frame:         frameClaudeStream,
+		observe:       observeClaudeStream,
+		compact:       compactClaudeStream,
+		compactCancel: cancelClaudeCompaction,
+		compactModel:  claudeCompactionModel,
+		compactFrame:  promptCompaction,
+	},
+	session.AntigravityACP: {
+		frame:   frameACP,
+		observe: observeACP,
+	},
+	session.PiRPC: {
+		frame:         framePiRPC,
+		observe:       observePiRPC,
+		compact:       compactPiRPC,
+		compactCancel: cancelPiCompaction,
+		compactModel:  piCompactionModel,
+		compactFrame:  piCompaction,
+	},
 }
 
 // NewWorker wraps the stdin of a running worker. version is the harness
@@ -86,7 +109,7 @@ func (w *Worker) Inject(ctx context.Context, m Message) (Receipt, error) {
 		return Receipt{}, err
 	}
 	p := w.submit(&r)
-	go w.write(p, append(frame, '\n'))
+	w.writeFrame(append(frame, '\n'), func(n int, err error) { w.wroteMessage(p, n, err) })
 	select {
 	case <-p.settled:
 	case <-ctx.Done():
@@ -128,13 +151,21 @@ func (w *Worker) submit(r *Receipt) *pending {
 	return p
 }
 
-// write hands the message to stdin. When stdin breaks partway, the worker may
-// still have read enough of it, so only later output can tell.
-func (w *Worker) write(p *pending, frame []byte) {
-	n, err := w.stdin.Write(frame)
+// writeFrame hands the frame to stdin and releases the turn when the write finishes.
+// A caller can stop waiting without letting the next frame overtake this one.
+func (w *Worker) writeFrame(frame []byte, written func(int, error)) {
+	go func() {
+		defer func() { <-w.writing }()
+		n, err := w.stdin.Write(frame)
+		written(n, err)
+	}()
+}
+
+// wroteMessage records whether stdin took the message. After a partial write,
+// only later output can tell what became of it.
+func (w *Worker) wroteMessage(p *pending, n int, err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	<-w.writing
 	switch {
 	case err == nil:
 		p.written = true
@@ -168,6 +199,9 @@ func (w *Worker) Observe(line []byte) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.protocol.observe(w, line)
+	if w.compact != nil && !w.compact.settled && w.protocol.compact != nil {
+		w.protocol.compact(w, line)
+	}
 }
 
 // decide sets the outcome of a message once.

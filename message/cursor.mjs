@@ -48,6 +48,65 @@ async function steer(run, text, receipt) {
   }
 }
 
+// compact asks an agent of the Cursor SDK to summarize its conversation now,
+// from the process that owns it. run is the agent's latest run, or undefined.
+// It waits for a running run to end, then settles once the summary run ends.
+// The caller reads the session before and after to tell what was stored.
+export async function compact(agent, run, { signal } = {}) {
+  if (!signal?.aborted && run?.status === "running") await waitUntilIdle(run, signal);
+  if (signal?.aborted) return { outcome: "cancelled", reason: "cancelled before the summary run was started" };
+  let next;
+  try {
+    next = await agent.summarize();
+  } catch (error) {
+    if (error.code === "agent_busy") throw error;
+    if (/no saved conversation/.test(String(error?.message ?? error))) {
+      return { outcome: "nothing_to_compact", reason: String(error.message) };
+    }
+    return { outcome: "failed", reason: String(error?.message ?? error) };
+  }
+  return settleSummary(next, signal);
+}
+
+async function waitUntilIdle(run, signal) {
+  if (!signal) return run.wait();
+  let abort;
+  const aborted = new Promise((resolve) => { abort = resolve; });
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    await Promise.race([run.wait(), aborted]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+async function settleSummary(next, signal) {
+  let cancelError;
+  const abort = () => {
+    void Promise.resolve().then(() => next.cancel()).catch((error) => { cancelError = String(error); });
+  };
+  signal?.addEventListener("abort", abort);
+  if (signal?.aborted) abort(); // summarize may have been awaiting its run handle
+  try {
+    let summary;
+    const streaming = (async () => {
+      for await (const m of next.stream()) {
+        if (m.type === "summary") summary = m;
+      }
+    })().catch(() => {}); // the run can still settle after a stream error
+    const waited = await next.wait();
+    await streaming;
+    const status = waited?.status ?? next.status;
+    const reason = `run ${next.id} ended ${status}`;
+    if (status === "cancelled") return { outcome: "cancelled", reason };
+    if (summary?.status === "completed") return { outcome: "completed", reason: "the summary run reported completed", fallback: summary.fallback === true };
+    if (summary?.status === "error" || status === "error") return { outcome: "failed", reason };
+    return { outcome: "unknown", reason: cancelError ? `${reason}; cancel: ${cancelError}` : reason };
+  } finally {
+    signal?.removeEventListener("abort", abort);
+  }
+}
+
 // start begins a run with the message once the current run and those of
 // earlier messages have ended.
 async function start(agent, run, line, text, receipt, options) {

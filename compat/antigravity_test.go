@@ -64,7 +64,12 @@ func agyACP(r *rig, resume ...string) *message.Worker {
 		open, params["sessionId"] = "session/load", resume[0]
 	}
 	send(map[string]any{"jsonrpc": "2.0", "id": 2, "method": open, "params": params})
-	w, err := message.NewWorker(session.AntigravityACP, "", <-opened, stdin)
+	id := <-opened
+	if id == "" {
+		close(ready)
+		r.t.Fatal("Antigravity ACP did not open the session")
+	}
+	w, err := message.NewWorker(session.AntigravityACP, "", id, stdin)
 	if err != nil {
 		r.t.Fatal(err)
 	}
