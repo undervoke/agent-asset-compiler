@@ -55,14 +55,24 @@ type claudeAnswer struct {
 	}
 }
 
-// control sends one request to a session without a file.
+// control sends one request to a session of its own.
 func (q Query) control(ctx context.Context, request string, result any) error {
-	p, err := start(q.command(ctx, "claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-		"--no-session-persistence", "--strict-mcp-config", "--tools", "", "--settings", `{"disableAllHooks":true}`))
+	p, err := q.claudeSession(ctx)
 	if err != nil {
 		return err
 	}
 	defer p.close()
+	return p.claudeControl(request, result)
+}
+
+// claudeSession starts a session without a file, which answers until it is
+// closed.
+func (q Query) claudeSession(ctx context.Context) (*process, error) {
+	return start(q.command(ctx, "claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+		"--no-session-persistence", "--strict-mcp-config", "--tools", "", "--settings", `{"disableAllHooks":true}`))
+}
+
+func (p *process) claudeControl(request string, result any) error {
 	answer, err := ask(p, map[string]any{"type": "control_request", "request_id": request, "request": map[string]string{"subtype": request}},
 		func(a claudeAnswer) bool { return a.Type == "control_response" })
 	switch {
