@@ -25,9 +25,23 @@ func listOpenCode(ctx context.Context, dir string, limit int) ([]Saved, error) {
 	rows, err := query(ctx, db, opencodeSessions+" WHERE parent_id IS NULL ORDER BY time_updated DESC LIMIT ?", limit)
 	var list []Saved
 	for _, r := range rows {
-		list = append(list, opencodeSaved(r, path))
+		saved := opencodeSaved(r, path)
+		if saved.Title == "" {
+			saved.Title = opencodeFirstPrompt(ctx, dir, saved.ID)
+		}
+		list = append(list, saved)
 	}
 	return list, err
+}
+
+// opencodeFirstPrompt stands in for the title of a session, which OpenCode
+// gives only once the user prompts, not for injected messages.
+func opencodeFirstPrompt(ctx context.Context, dir, id string) string {
+	t, err := readOpenCode(ctx, dir, id, "")
+	if err != nil {
+		return ""
+	}
+	return t.Title
 }
 
 func opencodeSaved(r row, path string) Saved {
