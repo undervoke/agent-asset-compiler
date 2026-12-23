@@ -47,7 +47,7 @@ func connectAntigravity(ctx context.Context, h Host, c *Connection) {
 		c.set(Connectable, "")
 		return
 	}
-	c.set(Unknown, "the agy process that holds the conversation published no AgentAPI address")
+	c.set(Unknown, "the agy process that holds the conversation published no AgentAPI address; -p sessions do not publish one")
 }
 
 // holder returns the PID of the process that holds the presence lock, or sets

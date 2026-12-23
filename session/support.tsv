@@ -8,9 +8,9 @@ identity	current	cursor-sdk	unsupported	""	""	exports no session ID to its tools
 identity	current	antigravity-acp	native	""	1.6.1	""
 identity	current	claude-stream-json	native	""	2.1.353	""
 identity	current	pi-rpc	native	""	1.10.0	""
-connection	route	opencode	native	""	2.5.1	sessions of the background service only
-connection	route	antigravity-cli	native	""	1.6.1	a session started with --gemini_dir needs Host.GeminiDir
-connection	route	claude-code	native	2.1.224	2.1.353	""
+connection	route	opencode	native	""	2.5.1	sessions of the background service only; --standalone is unsupported because it does not register in opencode/service.json (2.5.1)
+connection	route	antigravity-cli	native	""	1.6.1	a session started with --gemini_dir needs Host.GeminiDir; -p is unsupported because it publishes no AgentAPI address in daemon/cli_*.json (1.6.3)
+connection	route	claude-code	native	2.1.224	2.1.353	--bare is unsupported because it does not register an inbox (2.1.353)
 connection	route	codex-desktop	native	""	0.180.0-alpha.5	a stored thread; whether Desktop has it open is not visible
 connection	route	pi	adapter	""	1.10.0	needs message.PiReceiver installed
 connection	route	cursor-sdk	unsupported	""	""	only the process that launched the worker holds its streams
