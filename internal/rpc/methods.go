@@ -321,6 +321,17 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	"model.fromCursor": method(func(_ call, p struct{ Listed json.RawMessage }) (any, error) {
 		return listed(model.FromCursor(p.Listed))
 	}),
+	"model.compactionStart": method(func(c call, p struct {
+		Surface       session.Surface
+		Dir           string
+		Env           environment
+		Args          []string
+		Model         model.Model
+		AllowProvider bool `json:"allow_provider"`
+	}) (any, error) {
+		query := model.Query{Dir: p.Dir, Env: p.Env.list(), Args: p.Args}
+		return model.CompactionStart(c, p.Surface, model.CompactionQuery{Query: query, Model: p.Model, AllowProvider: p.AllowProvider})
+	}),
 	"model.compactAt": method(func(_ call, p struct {
 		Surface session.Surface
 		Target  model.Target

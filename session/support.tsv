@@ -485,6 +485,15 @@ auto_compaction	every_model	cursor-sdk	unsupported	""	""	compacts by itself; no 
 auto_compaction	every_model	antigravity-acp	unsupported	""	""	only a variable for one launch
 auto_compaction	every_model	claude-stream-json	native	""	2.1.353	""
 auto_compaction	every_model	pi-rpc	native	""	1.10.0	one distance from the end of each window
+auto_compaction	query	opencode	unknown	""	""	""
+auto_compaction	query	antigravity-cli	unsupported	""	1.6.2	agy models does not report the service's threshold
+auto_compaction	query	claude-code	adapter	""	2.1.357	with AllowProvider only; uses the window ahead for a new session, which a large first turn can widen; unknown with a percentage override
+auto_compaction	query	codex-desktop	unknown	""	""	""
+auto_compaction	query	pi	adapter	""	1.11.0	a temporary extension asks Pi for the model's reserve; needs the window from List
+auto_compaction	query	cursor-sdk	unknown	""	""	""
+auto_compaction	query	antigravity-acp	unsupported	""	1.6.2	session/new does not report the service's threshold
+auto_compaction	query	claude-stream-json	adapter	""	2.1.357	with AllowProvider only; uses the window ahead for a new session, which a large first turn can widen; unknown with a percentage override
+auto_compaction	query	pi-rpc	adapter	""	1.11.0	a temporary extension asks Pi for the model's reserve; needs the window from List
 compact_now	request	opencode	unsupported	""	""	not an idle worker that CompactNow drives
 compact_now	request	antigravity-cli	unsupported	""	""	not an idle worker that CompactNow drives
 compact_now	request	claude-code	unsupported	""	""	not an idle worker that CompactNow drives

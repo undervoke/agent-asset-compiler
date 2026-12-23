@@ -1,4 +1,4 @@
-/** Asks the harnesses which models they offer, and converts where they should start to compact. */
+/** Asks which models a harness offers and where it compacts by itself, and converts targets for that threshold. */
 import { call, type CallOptions } from "./rpc.js";
 import type { Environment, Surface } from "./session.js";
 import type { Condition, Setting } from "./tool.js";
@@ -61,6 +61,29 @@ export function list(surface: Exclude<Surface, "cursor-sdk">, { dir = process.cw
  */
 export function fromCursor(listed: readonly object[]): Promise<Model[]> {
   return call("model.fromCursor", { listed });
+}
+
+/** One model on the launch described by `list`. */
+export interface CompactionQuery extends Omit<Query, "windows"> {
+  /** The ID and, for Pi, the context window from `list`. */
+  model: Pick<Model, "id" | "context_window">;
+  /** Let Claude Code send about a dozen `count_tokens` requests to the user's provider for this model. */
+  allow_provider?: boolean;
+}
+
+/**
+ * Where a fresh session starts to compact by itself without a target from
+ * `compactAt`, in the same tokens as `Compaction.starts`. Returns null when
+ * unknown, including when automatic compaction is off.
+ *
+ * Pi starts one offline process. Extensions named in `args` still run.
+ * Claude Code starts one process only with `allow_provider`. A large first
+ * turn can raise its threshold; a percentage override makes it unknown.
+ * Other harnesses return null without starting a process.
+ */
+export function compactionStart(surface: Surface, query: CompactionQuery): Promise<number | null> {
+  const { model: { id, context_window }, dir = process.cwd(), env = process.env, args, allow_provider, signal } = query;
+  return call("model.compactionStart", { surface, model: { id, context_window }, dir, env, args, allow_provider }, { signal });
 }
 
 /** What a target applies to. */

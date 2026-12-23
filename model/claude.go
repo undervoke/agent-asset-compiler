@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // claude asks over the control protocol of stream-json, which the Agent SDK
@@ -45,6 +46,46 @@ func (q Query) claudeWindow(ctx context.Context, model string) (int, error) {
 	var usage struct{ RawMaxTokens int }
 	err := q.control(ctx, "get_context_usage", &usage)
 	return usage.RawMaxTokens, err
+}
+
+// claudeStarts reads what a session reports before its first answer.
+func claudeStarts(ctx context.Context, q CompactionQuery) (int, error) {
+	// A percentage override moves where Claude Code compacts, but not what it
+	// reports. Delete both checks for it when get_context_usage follows it.
+	const override = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"
+	overridden := func(entry string) bool {
+		value, found := strings.CutPrefix(entry, override+"=")
+		return found && value != ""
+	}
+	if !q.AllowProvider || slices.ContainsFunc(q.environment(), overridden) {
+		return 0, nil
+	}
+	q.Args = append(slices.Clip(q.Args), "--model", q.Model.ID)
+	p, err := q.claudeSession(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer p.close()
+	// The env of the settings files, whose values come back as strings.
+	var settings struct {
+		Effective struct{ Env map[string]string }
+	}
+	if err := p.claudeControl("get_settings", &settings); err != nil || settings.Effective.Env[override] != "" {
+		return 0, err
+	}
+	var usage struct {
+		IsAutoCompactEnabled                                bool
+		RawMaxTokens, AutoCompactThreshold, AutoWindowAhead int
+	}
+	if err := p.claudeControl("get_context_usage", &usage); err != nil || !usage.IsAutoCompactEnabled {
+		return 0, err
+	}
+	// Until the first answer, a model with a window ahead still reports the
+	// threshold of its whole window. A large first turn can widen that window.
+	if usage.AutoWindowAhead > 0 {
+		return usage.AutoWindowAhead - (usage.RawMaxTokens - usage.AutoCompactThreshold), nil
+	}
+	return usage.AutoCompactThreshold, nil
 }
 
 type claudeAnswer struct {

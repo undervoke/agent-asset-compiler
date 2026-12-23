@@ -1,5 +1,5 @@
-// Package model asks the harnesses which models they offer, and converts where
-// they should start to compact a conversation.
+// Package model lists the models a harness offers, reports its automatic
+// compaction threshold and plans how to change it.
 package model
 
 import (
@@ -59,14 +59,15 @@ type Query struct {
 type adapter struct {
 	list      func(context.Context, Query) ([]Model, error)
 	compactAt func(Target) Compaction
+	starts    func(context.Context, CompactionQuery) (int, error)
 }
 
 var adapters = map[string]adapter{
-	"claude-code": {claude, claudeCompaction},
-	"codex":       {codexDesktop, codexCompaction},
-	"opencode":    {openCode, openCodeCompaction},
-	"pi":          {pi, piCompaction},
-	"antigravity": {antigravity, antigravityCompaction},
+	"claude-code": {claude, claudeCompaction, claudeStarts},
+	"codex":       {codexDesktop, codexCompaction, nil},
+	"opencode":    {openCode, openCodeCompaction, nil},
+	"pi":          {pi, piCompaction, piStarts},
+	"antigravity": {antigravity, antigravityCompaction, nil},
 }
 
 // List starts a process of the harness, asks it, and ends it. No session and no

@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -8,6 +9,37 @@ import (
 	"github.com/undervoke/agent-protocol-kit/session"
 	"github.com/undervoke/agent-protocol-kit/tool"
 )
+
+// CompactionQuery asks about one model on the launch described by Query.
+type CompactionQuery struct {
+	Query // Dir, Env and Args as for List; Windows is unused.
+	// Model needs its ID and, for Pi, its ContextWindow from List.
+	Model Model
+	// AllowProvider lets Claude Code send about a dozen count_tokens requests
+	// to the user's provider for this model.
+	AllowProvider bool
+}
+
+// CompactionStart reports where a fresh session starts to compact by itself
+// without a target from CompactAt, in the same tokens as Compaction.Starts.
+// It returns nil when unknown, including when automatic compaction is off.
+//
+// Pi starts one offline process. Extensions named in Args still run.
+// Claude Code starts one process only with AllowProvider. A large first
+// turn can raise its threshold; a percentage override makes it unknown.
+// Other harnesses return nil without starting a process.
+func CompactionStart(ctx context.Context, surface session.Surface, q CompactionQuery) (*int, error) {
+	probe := adapters[surface.Harness()].starts
+	// Capabilities tells a misspelled surface from one that does not tell.
+	if _, err := surface.Capabilities(""); err != nil || probe == nil {
+		return nil, err
+	}
+	starts, err := probe(ctx, q)
+	if err != nil || starts <= 0 {
+		return nil, err
+	}
+	return &starts, nil
+}
 
 // Scope is what a target applies to.
 type Scope struct {
