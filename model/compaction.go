@@ -60,14 +60,6 @@ type Compaction struct {
 	Limits []string     `json:"limits,omitempty"` // what stays without guarantee
 }
 
-var compactions = map[string]func(Target) Compaction{
-	"claude-code": claudeCompaction,
-	"codex":       codexCompaction,
-	"opencode":    openCodeCompaction,
-	"pi":          piCompaction,
-	"antigravity": antigravityCompaction,
-}
-
 // CompactAt converts a target. It writes and starts nothing.
 func CompactAt(surface session.Surface, t Target) (Compaction, error) {
 	// 0 would make some harnesses compact with every request. Delete when
@@ -79,7 +71,7 @@ func CompactAt(surface session.Surface, t Target) (Compaction, error) {
 	if err != nil {
 		return Compaction{}, err
 	}
-	convert := compactions[surface.Harness()]
+	convert := adapters[surface.Harness()].compactAt
 	if convert == nil {
 		return Compaction{Limits: []string{fmt.Sprintf("%s compacts by itself, and has no option for where", surface)}}, nil
 	}

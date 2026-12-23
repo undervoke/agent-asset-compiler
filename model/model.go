@@ -56,12 +56,17 @@ type Query struct {
 	Windows []string
 }
 
-var lists = map[string]func(context.Context, Query) ([]Model, error){
-	"claude-code": claude,
-	"codex":       codexDesktop,
-	"opencode":    openCode,
-	"pi":          pi,
-	"antigravity": antigravity,
+type adapter struct {
+	list      func(context.Context, Query) ([]Model, error)
+	compactAt func(Target) Compaction
+}
+
+var adapters = map[string]adapter{
+	"claude-code": {claude, claudeCompaction},
+	"codex":       {codexDesktop, codexCompaction},
+	"opencode":    {openCode, openCodeCompaction},
+	"pi":          {pi, piCompaction},
+	"antigravity": {antigravity, antigravityCompaction},
 }
 
 // List starts a process of the harness, asks it, and ends it. No session and no
@@ -70,7 +75,7 @@ var lists = map[string]func(context.Context, Query) ([]Model, error){
 // own. It does run the extensions of Pi and the plugins of OpenCode, which can
 // add models; --no-extensions leaves out those of Pi.
 func List(ctx context.Context, surface session.Surface, q Query) ([]Model, error) {
-	list := lists[surface.Harness()]
+	list := adapters[surface.Harness()].list
 	if list == nil {
 		return nil, fmt.Errorf("%s has no command that lists models; FromCursor reads what the Cursor SDK returns", surface)
 	}
