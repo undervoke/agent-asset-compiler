@@ -176,7 +176,7 @@ func (r *rig) prompt(w *message.Worker) {
 	r.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	receipt, err := w.Inject(ctx, message.Message{Kind: message.User, Text: "OPEN-0"})
+	receipt, err := w.Inject(ctx, message.Message{Text: "OPEN-0"})
 	if err != nil || receipt.Outcome == message.Rejected {
 		r.t.Fatalf("prompt: %+v %v", receipt, err)
 	}

@@ -167,11 +167,8 @@ var errAborted = errors.New("aborted")
 
 func describe(err error) *failure {
 	f := &failure{Message: err.Error()}
-	var kind *message.UnsupportedKindError
 	var feature *hook.UnsupportedError
 	switch {
-	case errors.As(err, &kind):
-		f.Details = map[string]any{"code": "unsupported_kind", "surface": kind.Surface, "kind": kind.Kind, "supported": list(kind.Supported)}
 	case errors.As(err, &feature):
 		f.Details = map[string]any{"code": "unsupported", "surface": feature.Surface, "protocol": feature.Protocol, "feature": feature.Feature}
 	case errors.Is(err, message.ErrNotConnectable):

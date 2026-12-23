@@ -96,7 +96,7 @@ func (w *Worker) Restrict(supports session.Capabilities) { w.supports = supports
 // has begun cannot be taken back: stdin may finish it after ctx ended and
 // Inject returned, and later messages wait for that.
 func (w *Worker) Inject(ctx context.Context, m Message) (Receipt, error) {
-	r, err := prepare(w.surface, w.supports, m)
+	r, err := prepare(w.supports, m)
 	if err != nil {
 		return Receipt{}, err
 	}
@@ -237,7 +237,7 @@ func (w *Worker) forget(p *pending) {
 // replays it when launched with --replay-user-messages.
 func frameClaudeStream(w *Worker, r *Receipt) any {
 	return map[string]any{"type": "user", "uuid": r.MessageID, "session_id": w.id, "priority": claudePriority[r.Timing],
-		"isSynthetic": r.Kind == Synthetic, "message": map[string]string{"role": "user", "content": r.text}}
+		"message": map[string]string{"role": "user", "content": r.text}}
 }
 
 func observeClaudeStream(w *Worker, line []byte) {

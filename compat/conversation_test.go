@@ -123,7 +123,7 @@ func (r *rig) recovers(surface session.Surface, call func(string) reply, start f
 	}
 	injecting, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	receipt, _ := w.Inject(injecting, message.Message{Kind: message.User, Text: "OPEN-0"})
+	receipt, _ := w.Inject(injecting, message.Message{Text: "OPEN-0"})
 	r.m.call(3)
 	// Claude Code stores what it did a moment later.
 	r.wait("the unfinished turn", func() bool {
@@ -152,7 +152,7 @@ func (r *rig) recovers(surface session.Surface, call func(string) reply, start f
 	w = start(made.Session)
 	injecting, cancel = context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	w.Inject(injecting, message.Message{Kind: message.User, Text: "NEXT-1"})
+	w.Inject(injecting, message.Message{Text: "NEXT-1"})
 	sent := r.m.call(4)
 	for _, text := range []string{"RESULT-41", "ANSWER-1", "RESULT-42", "NEXT-1"} {
 		if !strings.Contains(sent, text) {

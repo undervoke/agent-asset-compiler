@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { getAgentDir, VERSION } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-type Request = { id: string; kind: "user" | "synthetic"; text: string; deliverAs: "steer" | "followUp"; query?: boolean };
+type Request = { id: string; text: string; deliverAs: "steer" | "followUp"; query?: boolean };
 
 export default function (pi: ExtensionAPI) {
   // Accepted IDs make a repeated request harmless and answer a later query.
@@ -20,8 +20,7 @@ export default function (pi: ExtensionAPI) {
     if (request.query) return { accepted: accepted.has(request.id) };
     if (!accepted.has(request.id)) {
       // deliverAs applies while a run is active; an idle session starts one.
-      if (request.kind === "user") pi.sendUserMessage(request.text, { deliverAs: request.deliverAs });
-      else pi.sendMessage({ customType: "apk-message", content: request.text, display: true, details: { id: request.id } },
+      pi.sendMessage({ customType: "apk-message", content: request.text, display: true, details: { id: request.id } },
         { deliverAs: request.deliverAs, triggerTurn: true });
       accepted.add(request.id);
     }

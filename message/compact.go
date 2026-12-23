@@ -370,7 +370,7 @@ func piCompactionModel(_ *Worker, id, name string) (any, error) {
 }
 
 func promptCompaction(w *Worker, id string) any {
-	return w.protocol.frame(w, &Receipt{MessageID: id, Kind: User, Timing: NextAction, text: "/compact"})
+	return w.protocol.frame(w, &Receipt{MessageID: id, Timing: NextAction, text: "/compact"})
 }
 
 func piCompaction(_ *Worker, id string) any {

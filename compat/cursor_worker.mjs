@@ -40,7 +40,7 @@ async function run() {
   const agent = await Agent.create({ model: { id: "offline" }, ...settings });
   if (action !== "inject") return { agent: agent.agentId, model: settings.model?.id };
   const { inject } = await import(adapter);
-  const { receipt, next } = await inject(agent, undefined, { kind: "user", text: "OPEN-0" });
+  const { receipt, next } = await inject(agent, undefined, { text: "OPEN-0" });
   await next.cancel();
   await next.wait();
   return { agent: agent.agentId, receipt, run: next.id };

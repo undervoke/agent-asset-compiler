@@ -4,16 +4,12 @@ import { call, Ended, writers, type CallOptions } from "./rpc.js";
 import type { Capability, Compaction, Connection, HostOptions, Selection, Surface } from "./session.js";
 import type { Run, SummarizingAgent, SummaryRun } from "./message/cursor.mjs";
 
-/** Whom the agent sees as the author: the user, or input marked as not typed by the user. */
-export type Kind = "user" | "synthetic";
-
 /** Orders the timings: `steer`, the default, prefers the running turn, and `queue` avoids interrupting it. */
 export type Preference = "steer" | "queue";
 
 export interface Message {
   /** A UUID that identifies the message in receipts. Generated when missing. */
   id?: string;
-  kind: Kind;
   text: string;
   delivery?: Preference;
 }
@@ -23,7 +19,6 @@ export interface Receipt {
   message_id: string;
   /** The ID of the message inside the harness, when it has one. */
   native_id?: string;
-  kind: Kind;
   preference: Preference;
   /** When the session takes the message while a turn runs: `unknown` is the harness's own default. */
   timing: "interrupt" | "next_action" | "next_turn" | "unknown";
@@ -34,14 +29,6 @@ export interface Receipt {
   evidence: string;
   /** What APK did to make an idle session process the message. It says nothing about acceptance. */
   wake: { outcome: "implicit" | "requested" | "failed" | "not_attempted"; detail?: string };
-}
-
-/** Rejects a message before it is sent: the surface cannot deliver its kind. */
-export interface UnsupportedKindError extends Error {
-  code: "unsupported_kind";
-  surface: Surface;
-  kind: Kind;
-  supported: Kind[];
 }
 
 /** Rejects a message before it is sent: the session has no open route. */
@@ -104,7 +91,7 @@ async function submit(method: string, params: object, message: Message, signal?:
   } catch (error) {
     if (!(error instanceof Ended)) throw error;
     return {
-      message_id: identified.id, kind: message.kind, preference: message.delivery ?? "steer", timing: "unknown",
+      message_id: identified.id, preference: message.delivery ?? "steer", timing: "unknown",
       submitted: true, submitted_at: new Date().toISOString(), outcome: "unknown", evidence: error.message, wake: { outcome: "not_attempted" },
     };
   }

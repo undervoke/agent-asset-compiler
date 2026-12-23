@@ -6,19 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/undervoke/agent-protocol-kit/internal/host"
 	"github.com/undervoke/agent-protocol-kit/session"
-)
-
-// Kind is who the receiving agent sees as the author.
-type Kind string
-
-const (
-	User      Kind = "user"      // the user's own message
-	Synthetic Kind = "synthetic" // input the harness marks as not typed by the user
 )
 
 // Preference orders the injection timings.
@@ -49,7 +40,6 @@ var order = map[Preference][]Timing{
 // Message is one input. ID identifies it in receipts; an empty ID is generated.
 type Message struct {
 	ID       string     `json:"id,omitempty"` // a UUID
-	Kind     Kind       `json:"kind"`
 	Text     string     `json:"text"`
 	Delivery Preference `json:"delivery,omitempty"`
 }
@@ -86,7 +76,6 @@ type Receipt struct {
 	MessageID string `json:"message_id"`
 	// NativeID is the message's ID inside the harness, when it has one.
 	NativeID    string     `json:"native_id,omitempty"`
-	Kind        Kind       `json:"kind"`
 	Preference  Preference `json:"preference"`
 	Timing      Timing     `json:"timing"`
 	Submitted   bool       `json:"submitted"`
@@ -107,18 +96,6 @@ func (r Receipt) woken(supports session.Capabilities) Receipt {
 		r.Wake.Outcome = WakeImplicit
 	}
 	return r
-}
-
-// UnsupportedKindError reports, before anything is sent, that the surface
-// cannot deliver the requested kind. The caller chooses another or gives up.
-type UnsupportedKindError struct {
-	Surface   session.Surface
-	Kind      Kind
-	Supported []Kind
-}
-
-func (e *UnsupportedKindError) Error() string {
-	return fmt.Sprintf("%s does not support %q messages; it supports %v", e.Surface, e.Kind, e.Supported)
 }
 
 // ErrNotConnectable means the session has no open route, so nothing was sent.
@@ -143,7 +120,7 @@ var adapters = map[session.Surface]adapter{
 // means nothing was submitted; after submission every outcome is in the
 // receipt.
 func Inject(ctx context.Context, c session.Connection, m Message) (Receipt, error) {
-	r, err := prepare(c.Surface, c.Capabilities, m)
+	r, err := prepare(c.Capabilities, m)
 	if err != nil {
 		return Receipt{}, err
 	}
@@ -170,19 +147,15 @@ func Recheck(ctx context.Context, c session.Connection, r Receipt) (Receipt, err
 	return r.woken(c.Capabilities), err
 }
 
-// prepare settles kind and timing before anything is sent.
-func prepare(surface session.Surface, supports session.Capabilities, m Message) (Receipt, error) {
-	supported := slices.DeleteFunc([]Kind{User, Synthetic}, func(k Kind) bool { return !supports.Supports("inject", string(k)) })
-	if !slices.Contains(supported, m.Kind) {
-		return Receipt{}, &UnsupportedKindError{surface, m.Kind, supported}
-	}
+// prepare settles the timing before anything is sent.
+func prepare(supports session.Capabilities, m Message) (Receipt, error) {
 	// A timing such as "interrupt" would otherwise be sent with the harness's
 	// default. Delete when Preference is no longer a string.
 	timings, ok := order[m.Delivery]
 	if !ok {
 		return Receipt{}, fmt.Errorf("unknown delivery preference %q", m.Delivery)
 	}
-	r := Receipt{MessageID: m.ID, Kind: m.Kind, Preference: m.Delivery, Timing: TimingUnknown, text: m.Text,
+	r := Receipt{MessageID: m.ID, Preference: m.Delivery, Timing: TimingUnknown, text: m.Text,
 		SubmittedAt: time.Now(), Outcome: Unconfirmed, Wake: Wake{Outcome: WakeNotAttempted}}
 	if r.Preference == "" {
 		r.Preference = Steer

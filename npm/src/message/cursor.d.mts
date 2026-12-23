@@ -22,7 +22,7 @@ export interface Agent<R extends Run, Options> {
  * the run that the message starts, if it does.
  */
 export function inject<R extends Run, Options>(
-  agent: Agent<R, Options>, run: R | undefined, message: Omit<Message, "kind"> & { kind?: Message["kind"] }, options?: Options,
+  agent: Agent<R, Options>, run: R | undefined, message: Message, options?: Options,
 ): Promise<{ receipt: Receipt; next?: R }>;
 
 /** The parts of a summary run of `@cursor/sdk` that the adapter uses. */

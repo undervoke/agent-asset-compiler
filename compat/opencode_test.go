@@ -66,7 +66,7 @@ func startOpenCode(r *rig) session.Identity {
 func (r *rig) promptOpenCode() session.Identity {
 	r.t.Helper()
 	id := startOpenCode(r)
-	receipt, err := message.Inject(context.Background(), r.connect(id), message.Message{Kind: message.User, Text: "OPEN-0"})
+	receipt, err := message.Inject(context.Background(), r.connect(id), message.Message{Text: "OPEN-0"})
 	if err != nil || receipt.Outcome == message.Rejected {
 		r.t.Fatalf("prompt: %+v %v", receipt, err)
 	}

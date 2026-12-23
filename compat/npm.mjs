@@ -28,7 +28,7 @@ async function run(compacting) {
       const observed = worker.observe(line);
       if (JSON.parse(line).type === "agent_end") done(observed);
     }));
-    await worker.inject({ kind: "user", text: "OPEN-0" });
+    await worker.inject({ text: "OPEN-0" });
     await ended;
 
     const pi = await store("pi-rpc");

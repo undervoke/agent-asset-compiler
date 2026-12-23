@@ -44,10 +44,10 @@ func (r *rig) recipient() session.Identity {
 	return id
 }
 
-func (r *rig) deliver(id session.Identity, kind message.Kind, request int) {
+func (r *rig) deliver(id session.Identity, request int) {
 	r.t.Helper()
 	c := r.connect(id)
-	receipt, err := message.Inject(context.Background(), c, message.Message{Kind: kind, Text: "SESSION-1"})
+	receipt, err := message.Inject(context.Background(), c, message.Message{Text: "SESSION-1"})
 	if err != nil || !receipt.Submitted || receipt.Outcome != message.Accepted || receipt.Wake.Outcome != message.WakeImplicit {
 		r.t.Fatalf("receipt: %+v %v", receipt, err)
 	}
@@ -66,7 +66,7 @@ func TestClaudeInteractiveSession(t *testing.T) {
 	r.m.script = []reply{r.identifyWith(claudeTool)}
 	id := session.Identity{Harness: "claude-code", ID: "6f1f1a52-0000-4000-8000-000000000001"}
 	r.terminal("claude", "--session-id", id.ID)
-	r.deliver(id, message.Synthetic, 0)
+	r.deliver(id, 0)
 }
 
 func TestPiInteractiveSession(t *testing.T) {
@@ -75,19 +75,19 @@ func TestPiInteractiveSession(t *testing.T) {
 	r.write(".pi/agent/extensions/apk-receiver.ts", message.PiReceiver)
 	id := session.Identity{Harness: "pi", ID: "6f1f1a52-0000-4000-8000-000000000002"}
 	r.terminal("pi", "--session-id", id.ID)
-	r.deliver(id, message.Synthetic, 0)
+	r.deliver(id, 0)
 }
 
 func TestOpenCodeSession(t *testing.T) {
 	r := openCodeRig(t)
 	r.m.script = []reply{r.identifyWith(openCodeTool)}
-	r.deliver(startOpenCode(r), message.User, 0)
+	r.deliver(startOpenCode(r), 0)
 }
 
 func TestAntigravityInteractiveSession(t *testing.T) {
 	r := agyRig(t)
 	r.m.script = []reply{{Text: "ready"}, r.identifyWith(agyTool)}
-	r.deliver(agyTerminal(r), message.Synthetic, 1)
+	r.deliver(agyTerminal(r), 1)
 }
 
 func TestCodexSession(t *testing.T) {
@@ -99,7 +99,7 @@ func TestCodexSession(t *testing.T) {
 	// with a second bundled App Server instead.
 	c.Capabilities = slices.DeleteFunc(c.Capabilities, func(row session.Capability) bool { return row.Protocol == "wake" })
 	ctx := context.Background()
-	receipt, err := message.Inject(ctx, c, message.Message{Kind: message.User, Text: "SESSION-1"})
+	receipt, err := message.Inject(ctx, c, message.Message{Text: "SESSION-1"})
 	if err != nil || !receipt.Submitted || receipt.Outcome != message.Accepted || receipt.Wake.Outcome != message.WakeNotAttempted {
 		t.Fatalf("receipt: %+v %v", receipt, err)
 	}

@@ -15,9 +15,6 @@ import (
 
 var openCodeDelivery = map[Timing]string{NextAction: "steer", NextTurn: "queue", TimingUnknown: "steer"}
 
-// openCodePath is the endpoint per kind, relative to the session.
-var openCodePath = map[Kind]string{User: "/prompt", Synthetic: "/synthetic"}
-
 func openCodeID(r *Receipt) string { return "msg_" + strings.ReplaceAll(r.MessageID, "-", "") }
 
 // submitOpenCode admits the message to the session's inbox. The server starts
@@ -28,7 +25,7 @@ func submitOpenCode(ctx context.Context, c session.Connection, r *Receipt) error
 	if err != nil {
 		return err
 	}
-	status, answer, err := openCode(ctx, c, http.MethodPost, openCodePath[r.Kind], body)
+	status, answer, err := openCode(ctx, c, http.MethodPost, "/synthetic", body)
 	r.Submitted = true
 	switch {
 	case err != nil:

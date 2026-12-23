@@ -23,7 +23,7 @@ type piAnswer struct {
 
 func submitPi(ctx context.Context, c session.Connection, r *Receipt) error {
 	r.NativeID = r.MessageID
-	answer, sent, err := callPi(ctx, c, map[string]any{"id": r.MessageID, "kind": r.Kind, "text": r.text, "deliverAs": piDelivery[r.Timing]})
+	answer, sent, err := callPi(ctx, c, map[string]any{"id": r.MessageID, "text": r.text, "deliverAs": piDelivery[r.Timing]})
 	if err != nil && !sent {
 		return err
 	}

@@ -42,7 +42,7 @@ conn, err := session.Host{}.Connect(ctx, session.Identity{Harness: "claude-code"
 if err != nil {
 	return err
 }
-receipt, err := message.Inject(ctx, conn, message.Message{Kind: message.Synthetic, Text: "The build finished."})
+receipt, err := message.Inject(ctx, conn, message.Message{Text: "The build finished."})
 ```
 
 Saved sessions need no running agent. This copies what a session still has in context into a new one that a worker can resume:
