@@ -129,7 +129,7 @@ receipt	recheck	opencode	native	""	2.5.1	""
 receipt	recheck	antigravity-cli	native	""	1.6.1	""
 receipt	recheck	claude-code	native	""	2.1.353	""
 receipt	recheck	codex-desktop	native	""	0.179.0-alpha.5.1	""
-receipt	recheck	pi	adapter	""	1.10.0	""
+receipt	recheck	pi	adapter	""	1.10.0	while the receiver extension stays running; accepted IDs are kept in memory
 receipt	recheck	cursor-sdk	unsupported	""	""	""
 receipt	recheck	antigravity-acp	adapter	""	1.6.1	Worker.Recheck
 receipt	recheck	claude-stream-json	adapter	""	""	Worker.Recheck
