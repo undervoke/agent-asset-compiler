@@ -67,7 +67,7 @@ export function fromCursor(listed: readonly object[]): Promise<Model[]> {
 export interface CompactionQuery extends Omit<Query, "windows"> {
   /** The ID and, for Pi, the context window from `list`. */
   model: Pick<Model, "id" | "context_window">;
-  /** Let Claude Code send about a dozen `count_tokens` requests to the user's provider for this model. */
+  /** Let APK start Claude Code, which contacts the user's provider. It sends no prompt and counts no tokens. */
   allow_provider?: boolean;
 }
 
@@ -78,7 +78,9 @@ export interface CompactionQuery extends Omit<Query, "windows"> {
  *
  * Pi starts one offline process. Extensions named in `args` still run.
  * Claude Code starts one process only with `allow_provider`. A large first
- * turn can raise its threshold; a percentage override makes it unknown.
+ * turn can raise its threshold. It is unknown with a percentage override, and
+ * after about 5 seconds for a model on its default window without a lower one
+ * ahead, such as claude-opus-4-6: that may be an answer from too early.
  * Other harnesses return null without starting a process.
  */
 export function compactionStart(surface: Surface, query: CompactionQuery): Promise<number | null> {

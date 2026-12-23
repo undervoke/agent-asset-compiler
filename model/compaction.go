@@ -15,8 +15,8 @@ type CompactionQuery struct {
 	Query // Dir, Env and Args as for List; Windows is unused.
 	// Model needs its ID and, for Pi, its ContextWindow from List.
 	Model Model
-	// AllowProvider lets Claude Code send about a dozen count_tokens requests
-	// to the user's provider for this model.
+	// AllowProvider lets APK start Claude Code, which contacts the user's
+	// provider. It sends no prompt and counts no tokens.
 	AllowProvider bool
 }
 
@@ -26,7 +26,9 @@ type CompactionQuery struct {
 //
 // Pi starts one offline process. Extensions named in Args still run.
 // Claude Code starts one process only with AllowProvider. A large first
-// turn can raise its threshold; a percentage override makes it unknown.
+// turn can raise its threshold. It is unknown with a percentage override, and
+// after about 5 seconds for a model on its default window without a lower one
+// ahead, such as claude-opus-4-6: that may be an answer from too early.
 // Other harnesses return nil without starting a process.
 func CompactionStart(ctx context.Context, surface session.Surface, q CompactionQuery) (*int, error) {
 	probe := adapters[surface.Harness()].starts

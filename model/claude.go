@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // claude asks over the control protocol of stream-json, which the Agent SDK
@@ -70,22 +71,37 @@ func claudeStarts(ctx context.Context, q CompactionQuery) (int, error) {
 	var settings struct {
 		Effective struct{ Env map[string]string }
 	}
-	if err := p.claudeControl("get_settings", &settings); err != nil || settings.Effective.Env[override] != "" {
+	if err := p.claudeControl(claudeRequest{Subtype: "get_settings"}, &settings); err != nil || settings.Effective.Env[override] != "" {
 		return 0, err
 	}
-	var usage struct {
-		IsAutoCompactEnabled                                bool
-		RawMaxTokens, AutoCompactThreshold, AutoWindowAhead int
+	// Claude Code can answer before its server told it whether a model has a
+	// window ahead, and the answer does not say so. A summary counts no tokens
+	// at the provider, so asking again costs nothing.
+	for range 20 {
+		var usage struct {
+			IsAutoCompactEnabled                                bool
+			AutocompactSource                                   string
+			RawMaxTokens, AutoCompactThreshold, AutoWindowAhead int
+		}
+		if err := p.claudeControl(claudeRequest{Subtype: "get_context_usage", Detail: "summary"}, &usage); err != nil || !usage.IsAutoCompactEnabled {
+			return 0, err
+		}
+		// Until the first answer, a model with a window ahead still reports the
+		// threshold of its whole window. A large first turn can widen that window.
+		if usage.AutoWindowAhead > 0 {
+			return usage.AutoWindowAhead - (usage.RawMaxTokens - usage.AutoCompactThreshold), nil
+		}
+		if usage.AutocompactSource != "model-default" {
+			return usage.AutoCompactThreshold, nil
+		}
+		time.Sleep(250 * time.Millisecond)
 	}
-	if err := p.claudeControl("get_context_usage", &usage); err != nil || !usage.IsAutoCompactEnabled {
-		return 0, err
-	}
-	// Until the first answer, a model with a window ahead still reports the
-	// threshold of its whole window. A large first turn can widen that window.
-	if usage.AutoWindowAhead > 0 {
-		return usage.AutoWindowAhead - (usage.RawMaxTokens - usage.AutoCompactThreshold), nil
-	}
-	return usage.AutoCompactThreshold, nil
+	return 0, nil
+}
+
+type claudeRequest struct {
+	Subtype string `json:"subtype"`
+	Detail  string `json:"detail,omitempty"`
 }
 
 type claudeAnswer struct {
@@ -103,7 +119,7 @@ func (q Query) control(ctx context.Context, request string, result any) error {
 		return err
 	}
 	defer p.close()
-	return p.claudeControl(request, result)
+	return p.claudeControl(claudeRequest{Subtype: request}, result)
 }
 
 // claudeSession starts a session without a file, which answers until it is
@@ -113,14 +129,14 @@ func (q Query) claudeSession(ctx context.Context) (*process, error) {
 		"--no-session-persistence", "--strict-mcp-config", "--tools", "", "--settings", `{"disableAllHooks":true}`))
 }
 
-func (p *process) claudeControl(request string, result any) error {
-	answer, err := ask(p, map[string]any{"type": "control_request", "request_id": request, "request": map[string]string{"subtype": request}},
+func (p *process) claudeControl(request claudeRequest, result any) error {
+	answer, err := ask(p, map[string]any{"type": "control_request", "request_id": request.Subtype, "request": request},
 		func(a claudeAnswer) bool { return a.Type == "control_response" })
 	switch {
 	case err != nil:
 		return err
 	case answer.Response.Error != "":
-		return fmt.Errorf("claude: %s: %s", request, answer.Response.Error)
+		return fmt.Errorf("claude: %s: %s", request.Subtype, answer.Response.Error)
 	}
 	return json.Unmarshal(answer.Response.Response, result)
 }
