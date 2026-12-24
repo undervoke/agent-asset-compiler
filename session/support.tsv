@@ -8,6 +8,15 @@ identity	current	cursor-sdk	unsupported	""	""	exports no session ID to its tools
 identity	current	antigravity-acp	native	""	1.6.1	""
 identity	current	claude-stream-json	native	""	2.1.353	""
 identity	current	pi-rpc	native	""	1.10.0	""
+identity	running	opencode	adapter	""	2.5.1	needs session.OpenCodePresence installed; lists the session that a terminal shows
+identity	running	antigravity-cli	native	""	1.6.4	a conversation has no process before its first prompt; an agy that opens one which another has open is not listed, even after the other ends; agy -p is listed too, and so is any other process that has the lock file open; agy --server is not verified
+identity	running	claude-code	native	""	2.1.358	claude -p and --bare are listed too; adds .claude.json to a CLAUDE_CONFIG_DIR that Claude Code never opened
+identity	running	codex-desktop	unsupported	""	""	whether Desktop has a thread open is not visible
+identity	running	pi	adapter	""	1.11.0	needs message.PiReceiver installed; an RPC worker that loads it is listed too
+identity	running	cursor-sdk	unsupported	""	""	only the caller knows which process runs the agent
+identity	running	antigravity-acp	unsupported	""	""	holds no presence lock
+identity	running	claude-stream-json	unsupported	""	""	listed as claude-code, which does not tell them apart
+identity	running	pi-rpc	unsupported	""	""	listed as pi when it loads message.PiReceiver
 connection	route	opencode	native	""	2.5.1	sessions of the background service only; --standalone is unsupported because it does not register in opencode/service.json (2.5.1)
 connection	route	antigravity-cli	native	""	1.6.1	a session started with --gemini_dir needs Host.GeminiDir; -p is unsupported because it publishes no AgentAPI address in daemon/cli_*.json (1.6.3)
 connection	route	claude-code	native	2.1.224	2.1.353	--bare is unsupported because it does not register an inbox (2.1.353)
@@ -18,7 +27,7 @@ connection	route	antigravity-acp	unsupported	""	""	only the process that launche
 connection	route	claude-stream-json	unsupported	""	""	only the process that launched the worker holds its streams
 connection	route	pi-rpc	unsupported	""	""	only the process that launched the worker holds its streams
 connection	closed	opencode	native	""	""	a deleted session; a stopped service reads as unknown
-connection	closed	antigravity-cli	native	""	1.6.1	""
+connection	closed	antigravity-cli	native	""	1.6.1	also a conversation open only in an agy that identity running does not list
 connection	closed	claude-code	native	""	""	an orderly exit reads as unknown
 connection	closed	codex-desktop	unsupported	""	""	""
 connection	closed	pi	adapter	""	""	an orderly exit reads as unknown

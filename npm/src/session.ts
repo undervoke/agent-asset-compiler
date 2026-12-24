@@ -36,6 +36,23 @@ export interface Connection extends Identity {
   capabilities: Capability[];
 }
 
+/** A process that has a session open. It can change to another session at any time. */
+export interface Process extends Identity {
+  pid: number;
+  /** Tells the process from a later one with the same `pid`. Missing when the system did not tell. */
+  started?: string;
+}
+
+/** What one surface tells about the sessions that processes on this machine have open. */
+export interface Running {
+  surface: Surface;
+  /** `listed` without processes means that none was found, also when the surface needs an adapter that is not installed. */
+  outcome: "listed" | "failed" | "unsupported";
+  reason?: string;
+  /** Can name one session more than once, and one that takes no messages, which only `connect` tells. */
+  processes: Process[];
+}
+
 export type Environment = Record<string, string | undefined>;
 
 export interface HostOptions extends CallOptions {
@@ -46,6 +63,19 @@ export interface HostOptions extends CallOptions {
 /** Identifies the session that spawned this process. Rejects when none did, or when several could have. */
 export function current({ env = process.env, signal }: HostOptions = {}): Promise<Identity> {
   return call("session.current", { env }, { signal });
+}
+
+/** Looks on every surface for the sessions that processes on this machine have open right now. */
+export function running({ env = process.env, signal }: HostOptions = {}): Promise<Running[]> {
+  return call("session.running", { env }, { signal });
+}
+
+/**
+ * Returns the TUI plugin that records which session an OpenCode terminal shows, for `running`.
+ * Install it as `plugins/<name>/tui.ts` in OpenCode's configuration directory.
+ */
+export function openCodePresence(): Promise<string> {
+  return call("session.openCodePresence", {});
 }
 
 /** Finds the route into an interactive session without sending input. */

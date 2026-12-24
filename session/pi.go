@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -64,4 +65,26 @@ func connectPi(ctx context.Context, h Host, c *Connection) {
 			return
 		}
 	}
+}
+
+// runningPi returns the processes whose receiver answers. The registration of a
+// killed one stays behind, and another process can have its PID by now.
+func runningPi(ctx context.Context, h Host) ([]Process, error) {
+	receivers, err := h.piReceivers("")
+	if err != nil {
+		return nil, err
+	}
+	var list []Process
+	for _, receiver := range receivers {
+		var c Connection
+		c.dial(ctx, receiver.Socket)
+		if c.State == Unknown {
+			return nil, fmt.Errorf("%s: %s", receiver.Session, c.Reason)
+		}
+		p := Process{Identity: Identity{ID: receiver.Session}, PID: receiver.PID}
+		if c.State == Connectable && !slices.Contains(list, p) {
+			list = append(list, p)
+		}
+	}
+	return list, nil
 }

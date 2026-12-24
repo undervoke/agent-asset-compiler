@@ -61,12 +61,25 @@ func (r *rig) deliver(id session.Identity, request int) {
 	r.stores(c, "SESSION-1")
 }
 
+// A harness that changes how it registers its processes leaves the session out
+// of the list, which reads as if none were open. Delete with Host.Running.
+func (r *rig) lists(surface session.Surface, id session.Identity) {
+	r.t.Helper()
+	r.wait("the process to be listed with its session", func() bool {
+		list := r.host().Running(context.Background())
+		i := slices.IndexFunc(list, func(s session.Running) bool { return s.Surface == surface })
+		open := list[i].Processes
+		return len(open) == 1 && open[0].Identity == id && open[0].PID == r.pane && !open[0].Started.IsZero()
+	})
+}
+
 func TestClaudeInteractiveSession(t *testing.T) {
 	r := claudeRig(t)
 	r.m.script = []reply{r.identifyWith(claudeTool)}
 	id := session.Identity{Harness: "claude-code", ID: "6f1f1a52-0000-4000-8000-000000000001"}
 	r.terminal("claude", "--session-id", id.ID)
 	r.deliver(id, 0)
+	r.lists(session.ClaudeCode, id)
 }
 
 func TestPiInteractiveSession(t *testing.T) {
@@ -76,18 +89,25 @@ func TestPiInteractiveSession(t *testing.T) {
 	id := session.Identity{Harness: "pi", ID: "6f1f1a52-0000-4000-8000-000000000002"}
 	r.terminal("pi", "--session-id", id.ID)
 	r.deliver(id, 0)
+	r.lists(session.Pi, id)
 }
 
 func TestOpenCodeSession(t *testing.T) {
 	r := openCodeRig(t)
 	r.m.script = []reply{r.identifyWith(openCodeTool)}
-	r.deliver(startOpenCode(r), 0)
+	r.write(".config/opencode/plugins/apk-presence/tui.ts", session.OpenCodePresence)
+	id := startOpenCode(r)
+	r.deliver(id, 0)
+	r.terminal("opencode", "--session", id.ID)
+	r.lists(session.OpenCode, id)
 }
 
 func TestAntigravityInteractiveSession(t *testing.T) {
 	r := agyRig(t)
 	r.m.script = []reply{{Text: "ready"}, r.identifyWith(agyTool)}
-	r.deliver(agyTerminal(r), 1)
+	id := agyTerminal(r)
+	r.deliver(id, 1)
+	r.lists(session.AntigravityCLI, id)
 }
 
 func TestCodexSession(t *testing.T) {

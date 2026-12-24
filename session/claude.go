@@ -2,8 +2,12 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"time"
 )
 
 // connectClaude reads the registry each Claude Code process keeps of itself:
@@ -53,4 +57,32 @@ func claudeToken(dir string, pid int, procStart string) string {
 		}
 	}
 	return ""
+}
+
+// runningClaude asks Claude Code, which documents this listing for scripts.
+func runningClaude(ctx context.Context, h Host) ([]Process, error) {
+	cmd := exec.CommandContext(ctx, "claude", "agents", "--json")
+	cmd.Env = append(os.Environ(), "HOME="+h.env("HOME"), "CLAUDE_CONFIG_DIR="+h.env("CLAUDE_CONFIG_DIR"))
+	// A launcher script that is killed leaves the real command running, which
+	// keeps the output open.
+	cmd.WaitDelay = 100 * time.Millisecond
+	output, err := cmd.Output()
+	if err != nil {
+		return nil, failure("claude agents --json", err)
+	}
+	var sessions []struct {
+		PID       int
+		SessionID string `json:"sessionId"`
+	}
+	if err := json.Unmarshal(output, &sessions); err != nil {
+		return nil, fmt.Errorf("claude agents --json: %w", err)
+	}
+	var list []Process
+	for _, s := range sessions {
+		// A background session stays listed after its process ended.
+		if s.PID != 0 && s.SessionID != "" {
+			list = append(list, Process{Identity: Identity{ID: s.SessionID}, PID: s.PID})
+		}
+	}
+	return list, nil
 }

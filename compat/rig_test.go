@@ -35,6 +35,7 @@ type rig struct {
 
 	asked   atomic.Int32 // permission requests a host answered
 	running []*exec.Cmd
+	pane    int // PID of the harness that terminal started
 }
 
 func newRig(t *testing.T, m *model, vars ...string) *rig {
@@ -160,6 +161,7 @@ func (r *rig) terminal(name string, args ...string) {
 	}
 	pane, _ := r.command("tmux", "-S", socket, "display-message", "-p", "#{pane_pid}").Output()
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(pane)))
+	r.pane = pid
 	r.t.Cleanup(func() {
 		if r.t.Failed() || os.Getenv("APK_TRACE") != "" {
 			screen, _ := r.command("tmux", "-S", socket, "capture-pane", "-p").CombinedOutput()
