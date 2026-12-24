@@ -503,3 +503,12 @@ compact_now	model	cursor-sdk	unsupported	""	""	Choose the model when opening the
 compact_now	model	antigravity-acp	unsupported	""	""	""
 compact_now	model	claude-stream-json	native	""	2.1.355	set_model validates the model with a request of its own
 compact_now	model	pi-rpc	native	""	1.11.0	set_model takes provider and modelId
+compact_idle	request	opencode	native	""	2.5.1	queued, so it also waits for a turn that starts just after the check
+compact_idle	request	antigravity-cli	unsupported	""	1.6.4	only /compact typed into the terminal compacts: agentapi has no such command, an injected /compact is text for the model, and send-message --as-user is refused outside a sidecar
+compact_idle	request	claude-code	adapter	2.1.333	2.1.358	needs the plugin of message.ClaudeCompactor, which has five seconds to take the request; a session without it reads as unsupported; of several processes with the session open, any that has the plugin can take it
+compact_idle	request	codex-desktop	unsupported	""	""	the App Server that runs its open threads speaks private stdio
+compact_idle	request	pi	adapter	""	1.11.0	needs the current message.PiReceiver; an earlier one reads as unsupported
+compact_idle	request	cursor-sdk	unsupported	""	""	a worker; see compact_now
+compact_idle	request	antigravity-acp	unsupported	""	""	a worker; see compact_now
+compact_idle	request	claude-stream-json	unsupported	""	""	a worker; see compact_now
+compact_idle	request	pi-rpc	unsupported	""	""	a worker; see compact_now

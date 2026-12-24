@@ -93,7 +93,11 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	}) (any, error) {
 		return message.Recheck(c, connection, p.Receipt)
 	}),
-	"message.piReceiver": method(func(call, struct{}) (any, error) { return message.PiReceiver, nil }),
+	"message.compactIdle": connected(func(c call, connection session.Connection, _ reached) (any, error) {
+		return message.CompactIdle(c, connection)
+	}),
+	"message.claudeCompactor": method(func(call, struct{}) (any, error) { return message.ClaudeCompactor(), nil }),
+	"message.piReceiver":      method(func(call, struct{}) (any, error) { return message.PiReceiver, nil }),
 
 	"worker.open": method(func(c call, p struct {
 		Surface      session.Surface

@@ -26,6 +26,11 @@ const (
 	// CompactUnknown means that the wait ended before the harness settled the
 	// compaction, which can still complete. Read the session again later.
 	CompactUnknown CompactOutcome = "unknown"
+	// CompactRefused means that the session was not idle, so nothing was compacted.
+	CompactRefused CompactOutcome = "refused"
+	// CompactUnsupported means that nothing was sent, because the surface or
+	// what is installed in the session cannot compact on request.
+	CompactUnsupported CompactOutcome = "unsupported"
 )
 
 // Compaction asks a worker to compact its saved conversation now. The caller

@@ -42,6 +42,7 @@ type Route struct {
 	Executable string // harness CLI that carries the request
 	Env        []string
 	Records    string // glob of the files that record input, which may appear only with the first turn
+	Requests   string // directory where the plugin of message.ClaudeCompactor takes requests
 }
 
 // connectors find the route into a session of each interactive surface. A
