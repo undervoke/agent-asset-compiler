@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -16,6 +17,9 @@ import (
 // the command's stdin and writes the reply the surface expects on stdout. On
 // an error it writes nothing, and the command should exit non-zero, which the
 // harness treats as a failed hook.
+//
+// Serve passes without calling handle what is no event of the surface: Grok
+// Build also runs the hooks of Claude Code.
 func Serve(surface session.Surface, in io.Reader, out io.Writer, handle func(Event) (Reply, error)) error {
 	supports, err := surface.Capabilities("")
 	if err != nil {
@@ -26,6 +30,9 @@ func Serve(surface session.Surface, in io.Reader, out io.Writer, handle func(Eve
 		return err
 	}
 	event, native, err := decode(surface.Harness(), raw)
+	if errors.Is(err, errNoEvent) {
+		return json.NewEncoder(out).Encode(object{})
+	}
 	if err != nil {
 		return err
 	}
@@ -38,6 +45,8 @@ func Serve(surface session.Surface, in io.Reader, out io.Writer, handle func(Eve
 	}
 	return json.NewEncoder(out).Encode(encode(event, native, reply))
 }
+
+var errNoEvent = errors.New("the hook ran for no event of the surface")
 
 // payload joins the input fields of every harness that runs commands itself.
 // Claude Code, Codex and Cursor use snake case, Antigravity camel case.
@@ -77,6 +86,9 @@ func decode(harness string, raw []byte) (Event, payload, error) {
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return Event{}, p, err
+	}
+	if harness == "claude-code" && p.AgyEvent != "" { // Grok Build ran it
+		return Event{}, p, errNoEvent
 	}
 	p.HookEventName = cmp.Or(p.HookEventName, p.AgyEvent)
 	event := Event{Identity: session.Identity{Harness: harness, ID: cmp.Or(p.SessionID, p.ConversationID, p.AgyConversation)}, CWD: p.CWD}
