@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,7 +26,7 @@ func submitOpenCode(ctx context.Context, c session.Connection, r *Receipt) error
 	if err != nil {
 		return err
 	}
-	status, answer, err := openCode(ctx, c, http.MethodPost, "/synthetic", body)
+	status, answer, err := openCode(ctx, c, http.MethodPost, c.ID+"/synthetic", body)
 	r.Submitted = true
 	switch {
 	case err != nil:
@@ -43,7 +44,7 @@ func submitOpenCode(ctx context.Context, c session.Connection, r *Receipt) error
 // recheckOpenCode finds the message where it waits or where it was delivered.
 func recheckOpenCode(ctx context.Context, c session.Connection, r *Receipt) error {
 	r.NativeID = openCodeID(r)
-	status, _, err := openCode(ctx, c, http.MethodGet, "/message/"+r.NativeID, nil)
+	status, _, err := openCode(ctx, c, http.MethodGet, c.ID+"/message/"+r.NativeID, nil)
 	if err != nil {
 		return err
 	}
@@ -51,29 +52,31 @@ func recheckOpenCode(ctx context.Context, c session.Connection, r *Receipt) erro
 		r.set(Accepted, "the session delivered "+r.NativeID)
 		return nil
 	}
-	status, answer, err := openCode(ctx, c, http.MethodGet, "/inbox", nil)
+	waits, err := waitsInOpenCode(ctx, c, r.NativeID)
+	if waits {
+		r.set(Accepted, "the session inbox holds "+r.NativeID)
+	}
+	return err
+}
+
+// waitsInOpenCode reports whether the session's inbox holds an item.
+func waitsInOpenCode(ctx context.Context, c session.Connection, id string) (bool, error) {
+	status, answer, err := openCode(ctx, c, http.MethodGet, c.ID+"/inbox", nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if status >= 300 {
-		return fmt.Errorf("the session inbox answered %d %s", status, answer)
+		return false, fmt.Errorf("the session inbox answered %d %s", status, answer)
 	}
 	var inbox struct{ Data []struct{ ID string } }
-	if err := json.Unmarshal(answer, &inbox); err != nil {
-		return err
-	}
-	for _, waiting := range inbox.Data {
-		if waiting.ID == r.NativeID {
-			r.set(Accepted, "the session inbox holds "+r.NativeID)
-		}
-	}
-	return nil
+	err = json.Unmarshal(answer, &inbox)
+	return slices.ContainsFunc(inbox.Data, func(item struct{ ID string }) bool { return item.ID == id }), err
 }
 
 func openCode(ctx context.Context, c session.Connection, method, path string, body []byte) (int, []byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, method, c.Route.Address+"/api/session/"+c.ID+path, bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(ctx, method, c.Route.Address+"/api/session/"+path, bytes.NewReader(body))
 	if err != nil {
 		return 0, nil, err
 	}

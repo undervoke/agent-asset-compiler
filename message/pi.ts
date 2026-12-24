@@ -7,9 +7,9 @@ import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getAgentDir, VERSION } from "@earendil-works/pi-coding-agent";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-type Request = { id: string; text: string; deliverAs: "steer" | "followUp"; query?: boolean };
+type Request = { id: string; text: string; deliverAs: "steer" | "followUp"; query?: boolean; compact?: boolean };
 
 export default function (pi: ExtensionAPI) {
   // Accepted IDs make a repeated request harmless and answer a later query.
@@ -25,6 +25,15 @@ export default function (pi: ExtensionAPI) {
       accepted.add(request.id);
     }
     return { accepted: true };
+  }
+
+  function compact(ctx: ExtensionContext, reply: (answer: object) => void) {
+    // Pi aborts a running turn to compact.
+    if (!ctx.isIdle()) return reply({ compact: "refused" });
+    ctx.compact({
+      onComplete: () => reply({ compact: "completed" }),
+      onError: error => reply({ compact: "failed", error: error.message }),
+    });
   }
 
   pi.on("session_start", (_event, ctx) => {
@@ -43,13 +52,14 @@ export default function (pi: ExtensionAPI) {
         input += chunk;
         const end = input.indexOf("\n");
         if (end < 0) return;
-        let answer;
+        const reply = (answer: object) => connection.end(JSON.stringify(answer) + "\n");
         try {
-          answer = handle(JSON.parse(input.slice(0, end)));
+          const request: Request = JSON.parse(input.slice(0, end));
+          if (request.compact) compact(ctx, reply);
+          else reply(handle(request));
         } catch (error) {
-          answer = { accepted: false, error: error instanceof Error ? error.message : String(error) };
+          reply({ accepted: false, error: error instanceof Error ? error.message : String(error) });
         }
-        connection.end(JSON.stringify(answer) + "\n");
       });
     });
     close = () => {

@@ -81,27 +81,23 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 		return session.Transfer(c, p.From, p.To)
 	}),
 
-	"message.inject": method(func(c call, p struct {
+	"message.inject": connected(func(c call, connection session.Connection, p struct {
 		reached
 		Message message.Message
 	}) (any, error) {
-		connection, err := p.connect(c)
-		if err != nil {
-			return nil, err
-		}
 		return message.Inject(c, connection, p.Message)
 	}),
-	"message.recheck": method(func(c call, p struct {
+	"message.recheck": connected(func(c call, connection session.Connection, p struct {
 		reached
 		Receipt message.Receipt
 	}) (any, error) {
-		connection, err := p.connect(c)
-		if err != nil {
-			return nil, err
-		}
 		return message.Recheck(c, connection, p.Receipt)
 	}),
-	"message.piReceiver": method(func(call, struct{}) (any, error) { return message.PiReceiver, nil }),
+	"message.compactIdle": connected(func(c call, connection session.Connection, _ reached) (any, error) {
+		return message.CompactIdle(c, connection)
+	}),
+	"message.claudeCompactor": method(func(call, struct{}) (any, error) { return message.ClaudeCompactor(), nil }),
+	"message.piReceiver":      method(func(call, struct{}) (any, error) { return message.PiReceiver, nil }),
 
 	"worker.open": method(func(c call, p struct {
 		Surface      session.Surface
@@ -445,6 +441,20 @@ func (t reached) connect(c call) (session.Connection, error) {
 		connection.Capabilities = t.Connection.Capabilities
 	}
 	return connection, err
+}
+
+// connected runs a method whose parameters embed reached on the connection
+// that they name.
+func connected[P interface {
+	connect(call) (session.Connection, error)
+}](run func(call, session.Connection, P) (any, error)) func(call, json.RawMessage) (any, error) {
+	return method(func(c call, p P) (any, error) {
+		connection, err := p.connect(c)
+		if err != nil {
+			return nil, err
+		}
+		return run(c, connection, p)
+	})
 }
 
 func (s *server) worker(id int) (*worker, error) {

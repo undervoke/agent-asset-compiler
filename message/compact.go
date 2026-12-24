@@ -26,6 +26,11 @@ const (
 	// CompactUnknown means that the wait ended before the harness settled the
 	// compaction, which can still complete. Read the session again later.
 	CompactUnknown CompactOutcome = "unknown"
+	// CompactRefused means that the session was not idle, so nothing was compacted.
+	CompactRefused CompactOutcome = "refused"
+	// CompactUnsupported means that nothing was sent, because the surface or
+	// what is installed in the session cannot compact on request.
+	CompactUnsupported CompactOutcome = "unsupported"
 )
 
 // Compaction asks a worker to compact its saved conversation now. The caller
@@ -202,6 +207,8 @@ func (w *Worker) compactionSession(ctx context.Context, ask Compaction) (session
 	return before, nil
 }
 
+const waitEnded = "the wait ended before the harness settled the compaction"
+
 func (w *Worker) runCompaction(ctx context.Context, ask Compaction, c *compacting, before session.Conversation) (Compacted, error) {
 	if err := w.issueCompaction(ctx, ask, c); err != nil {
 		select {
@@ -216,7 +223,7 @@ func (w *Worker) runCompaction(ctx context.Context, ask Compaction, c *compactin
 	}
 	w.mu.Lock()
 	if !c.settled {
-		c.finish(CompactUnknown, "the wait ended before the harness settled the compaction")
+		c.finish(CompactUnknown, waitEnded)
 	}
 	w.mu.Unlock()
 	after, err := session.Read(context.WithoutCancel(ctx), ask.Session)
@@ -481,15 +488,20 @@ func compactPiRPC(w *Worker, line []byte) {
 	case c.modelID:
 		c.modelAnswer("set_model", response.Error, response.Success)
 	case c.compactID:
-		switch {
-		case response.Success:
+		if response.Success {
 			c.finish(CompactCompleted, "Pi answered the compact request")
-		case strings.HasPrefix(response.Error, "Nothing to compact"):
-			c.finish(CompactNothing, response.Error)
-		case response.Error == "Compaction cancelled":
-			c.finish(CompactCancelled, response.Error)
-		default:
-			c.finish(CompactFailed, response.Error)
+		} else {
+			c.finish(piCompactFailure(response.Error), response.Error)
 		}
 	}
+}
+
+func piCompactFailure(reason string) CompactOutcome {
+	switch {
+	case strings.HasPrefix(reason, "Nothing to compact"), reason == "Already compacted":
+		return CompactNothing
+	case reason == "Compaction cancelled":
+		return CompactCancelled
+	}
+	return CompactFailed
 }

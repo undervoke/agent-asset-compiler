@@ -7,7 +7,7 @@ This is a personal project: it covers what my own tools need, and the API may ch
 | Package | What it does |
 |---|---|
 | `session` | Identifies the current session, finds those that processes have open, connects to one, and lists, reads and transfers saved ones |
-| `message` | Sends a message into a session, wakes it when idle, and compacts a saved conversation now |
+| `message` | Sends a message into a session, wakes it when idle, and compacts a worker's saved conversation or an open session that is idle |
 | `skill` | Compiles one skill for each agent and finds where to install it |
 | `hook` | Runs one command on tool, session start and stop events |
 | `tool` | Names tools the same way everywhere and hides, allows, asks about or denies them, and sets which MCP servers start with a session |

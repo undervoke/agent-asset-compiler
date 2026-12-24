@@ -33,7 +33,8 @@ func connectClaude(ctx context.Context, h Host, c *Connection) {
 			return
 		}
 		c.Route = Route{Address: entry.MessagingSocketPath, Records: filepath.Join(root, "projects", "*", c.ID+".jsonl"),
-			Secret: claudeToken(filepath.Join(root, "sessions"), entry.PID, entry.ProcStart)}
+			Secret:   claudeToken(filepath.Join(root, "sessions"), entry.PID, entry.ProcStart),
+			Requests: filepath.Join(root, "apk", "compact")}
 		c.dial(ctx, entry.MessagingSocketPath)
 		if c.State == Connectable && c.Route.Secret == "" {
 			c.set(Unknown, "the session's inbox token is not readable")

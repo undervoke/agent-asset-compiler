@@ -39,6 +39,14 @@ export interface NotConnectableError extends Error {
 /** What became of one compaction request. */
 export type CompactOutcome = "completed" | "nothing_to_compact" | "failed" | "cancelled" | "unknown";
 
+/** What became of one `compactIdle` request. */
+export interface IdleCompacted {
+  /** `refused` means the session was not idle, and `unsupported` that nothing was sent. */
+  outcome: CompactOutcome | "refused" | "unsupported";
+  /** Evidence for the outcome. */
+  reason?: string;
+}
+
 /** Asks a worker to compact its saved conversation now. */
 export interface CompactAsk {
   /** The model to write the summary, as `model.list` names it (provider/id for Pi). Empty keeps the worker's model. */
@@ -77,6 +85,33 @@ export function inject(connection: Connection, message: Message, { env = process
 /** Looks again for evidence of a message whose outcome is unknown. It never sends. */
 export function recheck(connection: Connection, receipt: Receipt, { env = process.env, signal }: HostOptions = {}): Promise<Receipt> {
   return call("message.recheck", { env, connection, receipt }, { signal });
+}
+
+/**
+ * Asks a session that the user has open to compact its context, and waits until
+ * the harness settles that or the signal aborts, which leaves the outcome
+ * unknown. Give the signal a timeout: a session that is closed meanwhile may
+ * never settle it. A session that is not idle refuses, so no turn is
+ * interrupted; in OpenCode, a turn that starts just after that check runs
+ * first, and the compaction follows even when the wait has ended. When to ask
+ * is up to the caller: the summary is a model call, which can cost. It rejects
+ * only when nothing was asked.
+ */
+export async function compactIdle(connection: Connection, { env = process.env, signal }: HostOptions = {}): Promise<IdleCompacted> {
+  try {
+    return await call("message.compactIdle", { env, connection }, { signal });
+  } catch (error) {
+    if (!(error instanceof Ended)) throw error;
+    return { outcome: "unknown", reason: error.message };
+  }
+}
+
+/**
+ * Returns the files of the plugin that `compactIdle` needs in a Claude Code
+ * session, by their path in the plugin's directory. The caller installs them.
+ */
+export function claudeCompactor(): Promise<Record<string, string>> {
+  return call("message.claudeCompactor", {});
 }
 
 /** Returns the extension that `connect` needs in a Pi session. The caller installs it in Pi's extensions directory. */

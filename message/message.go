@@ -101,6 +101,10 @@ func (r Receipt) woken(supports session.Capabilities) Receipt {
 // ErrNotConnectable means the session has no open route, so nothing was sent.
 var ErrNotConnectable = errors.New("session is not connectable")
 
+func notConnectable(c session.Connection) error {
+	return fmt.Errorf("%w: %s %s is %s: %s", ErrNotConnectable, c.Harness, c.ID, c.State, c.Reason)
+}
+
 // adapter submits prepared input to one interactive harness and records the
 // evidence. An error means nothing was submitted.
 type adapter struct {
@@ -125,7 +129,7 @@ func Inject(ctx context.Context, c session.Connection, m Message) (Receipt, erro
 		return Receipt{}, err
 	}
 	if c.State != session.Connectable {
-		return Receipt{}, fmt.Errorf("%w: %s %s is %s: %s", ErrNotConnectable, c.Harness, c.ID, c.State, c.Reason)
+		return Receipt{}, notConnectable(c)
 	}
 	if ctx.Err() != nil {
 		return Receipt{}, context.Cause(ctx)
@@ -176,6 +180,10 @@ func prepare(supports session.Capabilities, m Message) (Receipt, error) {
 func poll(ctx context.Context, wait time.Duration, check func() bool) bool {
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
+	return pollUntil(ctx, check)
+}
+
+func pollUntil(ctx context.Context, check func() bool) bool {
 	for !check() {
 		select {
 		case <-ctx.Done():
