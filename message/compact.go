@@ -493,7 +493,7 @@ func compactPiRPC(w *Worker, line []byte) {
 
 func piCompactFailure(reason string) CompactOutcome {
 	switch {
-	case strings.HasPrefix(reason, "Nothing to compact"):
+	case strings.HasPrefix(reason, "Nothing to compact"), reason == "Already compacted":
 		return CompactNothing
 	case reason == "Compaction cancelled":
 		return CompactCancelled
