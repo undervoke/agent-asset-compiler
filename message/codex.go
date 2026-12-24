@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/undervoke/agent-protocol-kit/internal/codex"
+	"github.com/undervoke/agent-protocol-kit/internal/jsonrpc"
 	"github.com/undervoke/agent-protocol-kit/session"
 )
 
@@ -29,7 +30,7 @@ func submitCodex(ctx context.Context, c session.Connection, r *Receipt) error {
 	err = client.Call("thread/queue/add", map[string]any{"threadId": c.ID, "clientUserMessageId": r.MessageID,
 		"input": []any{map[string]any{"type": "text", "text": r.text, "text_elements": []any{}}}}, &added)
 	switch {
-	case errors.Is(err, codex.ErrRejected):
+	case errors.Is(err, jsonrpc.ErrRejected):
 		r.set(Rejected, err.Error())
 		return nil
 	case err != nil:

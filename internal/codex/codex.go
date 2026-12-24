@@ -3,14 +3,11 @@ package codex
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 
-	"github.com/undervoke/agent-protocol-kit/internal/host"
+	"github.com/undervoke/agent-protocol-kit/internal/jsonrpc"
 )
 
 // Desktop is the macOS application that owns interactive threads. Its own App
@@ -20,19 +17,11 @@ const Desktop = "/Applications/ChatGPT.app"
 
 const Executable = Desktop + "/Contents/Resources/codex-cli/bin/codex"
 
-// ErrRejected marks a request the App Server answered with an error. Any other
-// error after a request was written leaves its outcome unknown.
-var ErrRejected = errors.New("codex app-server rejected the request")
-
 // Client is one App Server process.
 type Client struct {
+	*jsonrpc.Client
 	Version string
-	cmd     *exec.Cmd
-	encoder *json.Encoder
-	decoder *json.Decoder
-	stdin   io.Closer
 	state   string // directory to remove with the process
-	next    int
 }
 
 // Probe starts an App Server that only answers questions. It keeps its
@@ -62,18 +51,11 @@ func Start(ctx context.Context, executable string, env []string) (*Client, error
 }
 
 func start(cmd *exec.Cmd) (*Client, error) {
-	stdin, err := cmd.StdinPipe()
+	process, err := jsonrpc.Start(cmd, "")
 	if err != nil {
 		return nil, err
 	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	c := &Client{cmd: cmd, encoder: json.NewEncoder(stdin), decoder: json.NewDecoder(stdout), stdin: stdin}
+	c := &Client{Client: process}
 	var server struct{ UserAgent string }
 	if err := c.Call("initialize", map[string]any{
 		"clientInfo":   map[string]string{"name": "agent-protocol-kit", "version": "1"},
@@ -84,39 +66,13 @@ func start(cmd *exec.Cmd) (*Client, error) {
 	}
 	// The user agent starts with "<client name>/<codex version> ".
 	fmt.Sscanf(server.UserAgent, "agent-protocol-kit/%s", &c.Version)
-	return c, c.encoder.Encode(map[string]string{"method": "initialized"})
+	return c, c.Notify("initialized")
 }
 
 // Close ends the process this client started.
 func (c *Client) Close() {
-	host.Stop(c.cmd, c.stdin)
+	c.Client.Close()
 	if c.state != "" {
 		os.RemoveAll(c.state)
-	}
-}
-
-// Call sends one request and decodes its result, skipping notifications.
-func (c *Client) Call(method string, params, result any) error {
-	c.next++
-	if err := c.encoder.Encode(map[string]any{"id": c.next, "method": method, "params": params}); err != nil {
-		return err
-	}
-	for {
-		var frame struct {
-			ID     *int
-			Method string
-			Result json.RawMessage
-			Error  *struct{ Message string }
-		}
-		if err := c.decoder.Decode(&frame); err != nil {
-			return err
-		}
-		if frame.Method != "" || frame.ID == nil || *frame.ID != c.next {
-			continue
-		}
-		if frame.Error != nil {
-			return fmt.Errorf("%w: %s", ErrRejected, frame.Error.Message)
-		}
-		return json.Unmarshal(frame.Result, result)
 	}
 }
