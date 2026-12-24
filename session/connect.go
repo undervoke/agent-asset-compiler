@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -88,6 +89,22 @@ func (c *Connection) dial(ctx context.Context, socket string) {
 	default:
 		c.set(Unknown, err.Error())
 	}
+}
+
+// files returns the names in a directory that end with the suffix. A directory
+// that does not exist yet has none.
+func files(dir, suffix string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	var names []string
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), suffix) {
+			names = append(names, entry.Name())
+		}
+	}
+	return names, err
 }
 
 func readJSON(path string, into any) error {

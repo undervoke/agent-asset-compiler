@@ -33,7 +33,8 @@ export default function (pi: ExtensionAPI) {
     const directory = mkdtempSync(join(tmpdir(), "apk-"));
     const socket = join(directory, createHash("sha256").update(session).digest("hex").slice(0, 8));
     const registrations = join(getAgentDir(), "apk", "sessions");
-    const registration = join(registrations, session + ".json");
+    // Two processes can have the same session open.
+    const registration = join(registrations, `${session}.${process.pid}.json`);
     const server: Server = createServer(connection => {
       let input = "";
       connection.setEncoding("utf8");
@@ -61,7 +62,7 @@ export default function (pi: ExtensionAPI) {
     server.listen(socket, () => {
       chmodSync(socket, 0o600);
       mkdirSync(registrations, { recursive: true, mode: 0o700 });
-      writeFileSync(registration + ".new", JSON.stringify({ socket, version: VERSION, pid: process.pid }), { mode: 0o600 });
+      writeFileSync(registration + ".new", JSON.stringify({ session, socket, version: VERSION, pid: process.pid }), { mode: 0o600 });
       renameSync(registration + ".new", registration);
     });
   });
