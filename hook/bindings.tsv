@@ -18,6 +18,11 @@ after_tool	cursor	flat	postToolUse	""
 after_tool	cursor	flat	postToolUseFailure	""
 session_start	cursor	flat	sessionStart	""
 stop	cursor	flat	stop	""
+before_tool	grok	matched	PreToolUse	""
+after_tool	grok	matched	PostToolUse	""
+after_tool	grok	matched	PostToolUseFailure	""
+session_start	grok	grouped	SessionStart	""
+stop	grok	grouped	Stop	""
 user_hooks	claude-code	path	claude_config_dir	settings.json
 user_hooks	claude-code	path	home	.claude/settings.json
 user_hooks	codex	path	codex_home	hooks.json
@@ -28,9 +33,12 @@ user_hooks	opencode	path	xdg_config_home	opencode/plugins/{name}.ts
 user_hooks	opencode	path	home	.config/opencode/plugins/{name}.ts
 user_hooks	pi	path	pi_coding_agent_dir	extensions/{name}.ts
 user_hooks	pi	path	home	.pi/agent/extensions/{name}.ts
+user_hooks	grok	path	grok_home	hooks/{name}.json
+user_hooks	grok	path	home	.grok/hooks/{name}.json
 project_hooks	claude-code	path	project	.claude/settings.json
 project_hooks	codex	path	project	.codex/hooks.json
 project_hooks	antigravity	path	project	.agents/hooks.json
 project_hooks	cursor	path	project	.cursor/hooks.json
 project_hooks	opencode	path	project	.opencode/plugins/{name}.ts
 project_hooks	pi	path	project	.pi/extensions/{name}.ts
+project_hooks	grok	path	project	.grok/hooks/{name}.json

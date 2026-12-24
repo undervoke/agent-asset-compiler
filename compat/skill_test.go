@@ -72,3 +72,10 @@ func TestAntigravityACPSkill(t *testing.T) {
 	r.prompt(agyACP(r))
 	r.offeredSkill()
 }
+
+func TestGrokACPSkill(t *testing.T) {
+	r := grokRig(t)
+	r.projectSkill("grok")
+	r.prompt(grokACP(r, "--trust"))
+	r.offeredSkill()
+}

@@ -22,10 +22,12 @@ const (
 	ClaudeCode       Surface = "claude-code"
 	CodexDesktop     Surface = "codex-desktop"
 	Pi               Surface = "pi"
+	GrokCLI          Surface = "grok-cli"
 	CursorSDK        Surface = "cursor-sdk"
 	AntigravityACP   Surface = "antigravity-acp"
 	ClaudeStreamJSON Surface = "claude-stream-json"
 	PiRPC            Surface = "pi-rpc"
+	GrokACP          Surface = "grok-acp"
 )
 
 //go:embed surfaces.tsv

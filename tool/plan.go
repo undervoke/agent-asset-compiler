@@ -151,6 +151,7 @@ var encoders = map[string]func(*planner, Rule) Result{
 	"pi":          (*planner).pi,
 	"antigravity": (*planner).antigravity,
 	"cursor":      (*planner).cursor,
+	"grok":        (*planner).grok,
 }
 
 // Expose converts what the model may discover.
@@ -397,6 +398,7 @@ var gatewayLimits = map[string]string{
 	"opencode":    "a program given to execute can send HTTP requests itself, which only a rule for web_fetch covers",
 	"pi":          "a program given to codemode can run classifier and image models itself",
 	"antigravity": "the model finds an MCP tool that is not declared by reading a file, which only a rule for read allows",
+	"grok":        "no hook sees a subagent that a program given to Execute starts, and maybe none a search that runs on the servers of xAI",
 }
 
 // rest leaves the calls no other rule covers to a hook. A setting would not do:
@@ -407,6 +409,8 @@ func (p *planner) rest(r Rule) Result {
 	case r.Effect != Allow:
 	case p.harness == "pi":
 		return p.pi(r)
+	case p.harness == "grok":
+		return p.grok(r)
 	case p.harness == "opencode":
 		// An approval would also answer what a rule of the user asks about.
 		return Result{Mechanism: "OpenCode runs every call that no rule is about",
@@ -536,7 +540,8 @@ func (p *planner) set(file string, value any, key ...string) {
 		p.Settings[i].Value = value
 		return
 	}
-	p.Settings = append(p.Settings, Setting{File: file, Key: key, Value: value})
+	// The plan is the caller's to change, and key can be that of a table.
+	p.Settings = append(p.Settings, Setting{File: file, Key: slices.Clone(key), Value: value})
 }
 
 // flag adds to the list a launch option takes.
@@ -582,7 +587,10 @@ func (p *planner) widens(r Rule) []string {
 func (p *planner) shares(r Rule) (others []Target) {
 	setting := p.setting(r.Builtin)
 	for _, t := range p.group("") {
-		if t.Builtin != r.Builtin && setting != "" && p.setting(t.Builtin) == setting && !p.requests(r.Effect, t) {
+		// A rule of Grok Build for reading is one for searches too, which run
+		// without asking.
+		wider := p.harness == "grok" && r.Builtin == "read" && r.Effect != Allow && p.setting(t.Builtin) == p.setting("grep")
+		if t.Builtin != r.Builtin && setting != "" && (wider || p.setting(t.Builtin) == setting) && !p.requests(r.Effect, t) {
 			others = append(others, t)
 		}
 	}

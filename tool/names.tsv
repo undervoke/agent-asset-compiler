@@ -45,3 +45,12 @@ glob	cursor	Glob	glob
 web_search	cursor	WebSearch	webSearch
 web_fetch	cursor	WebFetch	webFetch
 subagent	cursor	Task	task
+read	grok	read_file	Read
+write	grok	write	Edit
+edit	grok	search_replace	Edit
+shell	grok	run_terminal_command	Bash
+grep	grok	grep	Grep
+glob	grok	list_dir	Grep
+web_search	grok	web_search	WebSearch
+web_fetch	grok	web_fetch	WebFetch
+subagent	grok	spawn_subagent	Task

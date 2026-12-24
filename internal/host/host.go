@@ -36,6 +36,7 @@ type Roots struct {
 	CodexHome        string `json:"codex_home"`
 	PiCodingAgentDir string `json:"pi_coding_agent_dir"`
 	ClaudeConfigDir  string `json:"claude_config_dir"`
+	GrokHome         string `json:"grok_home"`
 }
 
 // Join places a table path under its root, or returns "" when the caller did
@@ -43,7 +44,7 @@ type Roots struct {
 // working directory.
 func (r Roots) Join(root, path string) string {
 	base := map[string]string{"home": r.Home, "project": r.Project, "xdg_config_home": r.XDGConfigHome,
-		"codex_home": r.CodexHome, "pi_coding_agent_dir": r.PiCodingAgentDir, "claude_config_dir": r.ClaudeConfigDir}[root]
+		"codex_home": r.CodexHome, "pi_coding_agent_dir": r.PiCodingAgentDir, "claude_config_dir": r.ClaudeConfigDir, "grok_home": r.GrokHome}[root]
 	if base == "" {
 		return ""
 	}

@@ -62,6 +62,7 @@ export interface Roots {
   codex_home?: string;
   pi_coding_agent_dir?: string;
   claude_config_dir?: string;
+  grok_home?: string;
 }
 
 export function compile(target: Harness, source: Source): Promise<Result> {

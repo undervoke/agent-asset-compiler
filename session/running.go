@@ -49,6 +49,7 @@ var finders = map[Surface]func(context.Context, Host) ([]Process, error){
 	AntigravityCLI: runningAntigravity,
 	ClaudeCode:     runningClaude,
 	Pi:             runningPi,
+	GrokCLI:        runningGrok,
 }
 
 // Running looks on every surface for the sessions that are open right now. When

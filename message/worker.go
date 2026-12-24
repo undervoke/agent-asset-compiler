@@ -59,10 +59,8 @@ var protocols = map[session.Surface]workerProtocol{
 		compactModel:  claudeCompactionModel,
 		compactFrame:  promptCompaction,
 	},
-	session.AntigravityACP: {
-		frame:   frameACP,
-		observe: observeACP,
-	},
+	session.AntigravityACP: acp,
+	session.GrokACP:        acp,
 	session.PiRPC: {
 		frame:         framePiRPC,
 		observe:       observePiRPC,
@@ -72,6 +70,8 @@ var protocols = map[session.Surface]workerProtocol{
 		compactFrame:  piCompaction,
 	},
 }
+
+var acp = workerProtocol{frame: frameACP, observe: observeACP}
 
 // NewWorker wraps the stdin of a running worker. version is the harness
 // version, or "" when the caller does not know it.
@@ -90,7 +90,8 @@ func (w *Worker) Restrict(supports session.Capabilities) { w.supports = supports
 
 // Inject writes one message and waits until the worker's output settles its
 // fate or ctx ends, which leaves the outcome unknown until Recheck. An ACP
-// worker reports on a message sent during a turn only when that turn ends.
+// worker reports on a message sent during a turn only when the turn that
+// answers it ends.
 //
 // Nothing is written once ctx has ended, which is then the error. A write that
 // has begun cannot be taken back: stdin may finish it after ctx ended and
@@ -295,8 +296,9 @@ func observePiRPC(w *Worker, line []byte) {
 }
 
 // frameACP sends session/prompt under the message ID, so the caller recognizes
-// the turn's response. A prompt sent during a turn takes the turn over: the
-// earlier request returns end_turn at once and this one returns at the end.
+// the turn's response. On Antigravity a prompt sent during a turn takes the turn
+// over: the earlier request returns end_turn at once and this one returns at the
+// end. Grok Build runs it as a turn of its own afterwards.
 func frameACP(w *Worker, r *Receipt) any {
 	return map[string]any{"jsonrpc": "2.0", "id": r.MessageID, "method": "session/prompt",
 		"params": map[string]any{"sessionId": w.id, "prompt": []any{map[string]string{"type": "text", "text": r.text}}}}

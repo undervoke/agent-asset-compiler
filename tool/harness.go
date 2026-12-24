@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -294,4 +295,116 @@ func (p *planner) cursor(r Rule) Result {
 	}
 	p.set("agent_options", []string{setting}, "disallowedTools")
 	return Result{Mechanism: "disallowedTools", Hidden: true, Blocked: true, Limits: []string{"subagents keep their own tools"}}
+}
+
+// grok writes permission rules, which leave a refused tool visible.
+func (p *planner) grok(r Rule) Result {
+	if r.Effect == Hide || r.Effect == Show {
+		return p.grokExposure(r)
+	}
+	if limits := p.widens(r); limits != nil {
+		return Result{Limits: limits}
+	}
+	setting := p.setting(r.Builtin)
+	rules := []string{cmp.Or(setting, "*")}
+	switch {
+	case r.Server != "":
+		rules = []string{"MCPTool(" + p.calls(r.Target)[0] + ")"}
+	case r.Command != "":
+		if rules = grokCommands(r.Command); rules == nil {
+			return Result{Limits: []string{"Grok Build has no exact pattern for this command"}}
+		}
+	}
+	result := Result{Mechanism: "permission." + string(r.Effect), Blocked: r.Effect == Deny, Needs: []string{"a new session, which reads the rules"}}
+	option := map[Effect]string{Allow: "--allow", Deny: "--deny"}[r.Effect]
+	// An option cuts its value at every comma.
+	if p.surface == session.GrokACP && option != "" && !strings.Contains(r.Command, ",") {
+		for _, rule := range rules {
+			p.flag(option, rule)
+		}
+		result.Mechanism, result.Needs = option, []string{"the option stands before agent stdio"}
+	} else {
+		p.set("settings", rules, "permission", string(r.Effect))
+	}
+	switch {
+	case r.Effect == Allow:
+		result.Limits = []string{"a deny or ask rule from another source still applies"}
+		if r.Builtin == "shell" || r.Builtin == Rest {
+			result.Limits = append(result.Limits, "Grok Build still asks about a line that it cannot check whole")
+		}
+	case r.Effect == Ask && setting == "Grep":
+		result.Limits = []string{"a search outside the folders of the session finds nothing, without asking"}
+	case r.Command == "":
+		result.Limits = slices.Clone(grokLimits[setting])
+	}
+	return result
+}
+
+// grokLimits tell what a rule that denies or asks about a tool does to others.
+var grokLimits = map[string][]string{
+	"Read":      {"it covers shell commands that read a file too"},
+	"Edit":      {"it covers shell commands that write a file too", "it may miss the Delete tool, which a rule for the command rm covers"},
+	"Task":      {"it may miss a subagent that a program given to Execute starts"},
+	"WebSearch": {"it may miss a search that runs on the servers of xAI"},
+}
+
+// grokCommands returns the rules for a Target.Command, or nil when none is
+// exact. Grok Build also takes a pattern for the beginning of a command, unless
+// it has a class.
+func grokCommands(command string) []string {
+	if strings.ContainsAny(command, `'"\$`) {
+		return nil // it compares commands without their quotes, and fills in variables of a rule
+	}
+	pattern := strings.NewReplacer("?", "[?]", "[", "[[]", "]", "[]]", ")", `\)`).Replace(command)
+	if program, ok := strings.CutSuffix(command, " *"); ok && !strings.Contains(program, "*") {
+		bare := grokCommands(program)
+		if bare == nil {
+			return nil
+		}
+		return append(bare, "Bash("+pattern+")")
+	}
+	if head, ok := strings.CutSuffix(pattern, ":*"); ok {
+		pattern = head + "[:]*" // :* would stand for any end
+	}
+	if !strings.Contains(pattern, "[") {
+		last := letter.FindStringIndex(pattern)
+		if last == nil {
+			return nil
+		}
+		pattern = pattern[:last[0]] + "[" + pattern[last[0]:last[0]+1] + "]" + pattern[last[0]+1:]
+	}
+	return []string{"Bash(" + pattern + ")"}
+}
+
+// letter finds the last letter or digit.
+var letter = regexp.MustCompile(`[A-Za-z0-9][^A-Za-z0-9]*$`)
+
+// grokKeys turn a built-in off.
+var grokKeys = map[string]struct {
+	key []string
+	off bool
+}{
+	"web_search": {[]string{"disable_web_search"}, true},
+	"web_fetch":  {[]string{"features", "web_fetch"}, false},
+	"subagent":   {[]string{"subagents", "enabled"}, false},
+}
+
+func (p *planner) grokExposure(r Rule) Result {
+	result := Result{Hidden: true, Blocked: true, Needs: []string{"the user's config.toml, because Grok Build reads this key in no other"}}
+	switch key, found := grokKeys[r.Builtin]; {
+	case r.Server == "" && (r.Effect == Show || !found):
+		return Result{}
+	case r.Effect == Show:
+		return p.shownByInventory(r)
+	case found:
+		p.set("settings", key.off, key.key...)
+		result.Mechanism = strings.Join(key.key, ".")
+	case r.Tool == "":
+		p.set("settings", false, "mcp_servers", r.Server, "enabled")
+		result.Mechanism, result.Needs = "enabled", []string{"the server's connection in the same entry"}
+	default:
+		p.set("settings", []string{r.Tool}, "disabled_mcp_tools", r.Server)
+		result.Mechanism = "disabled_mcp_tools"
+	}
+	return result
 }

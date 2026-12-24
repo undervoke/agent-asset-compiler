@@ -2,7 +2,6 @@ package model
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 )
@@ -14,16 +13,12 @@ var agyEfforts = []string{"none", "low", "medium", "high", "xhigh", "max"}
 // model, such as "gemini-4-neon-high" and "Gemini 4 Neon (High)". A worker
 // would tell the same, but only in a conversation that it leaves behind.
 func antigravity(ctx context.Context, q Query) ([]Model, error) {
-	q.Args = append(slices.Clip(q.Args), "models")
-	cmd := q.command(ctx, "agy")
-	var said strings.Builder
-	cmd.Stderr = &said
-	out, err := cmd.Output()
+	out, err := q.printed(ctx, "agy")
 	if err != nil {
-		return nil, fmt.Errorf("agy models: %w: %s", err, strings.TrimSpace(said.String()))
+		return nil, err
 	}
 	var list []Model
-	for line := range strings.Lines(string(out)) {
+	for line := range strings.Lines(out) {
 		id, name, printed := strings.Cut(strings.TrimSpace(line), "\t")
 		if !printed {
 			continue

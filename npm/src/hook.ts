@@ -13,7 +13,8 @@ export interface Binding {
   name: string;
   /**
    * The argv of a program that calls `serve`. It starts in the directory of the
-   * session, except on Antigravity and for a user hook of Cursor.
+   * session, except on Antigravity, on Grok Build, which starts it in the root of
+   * the repository, and for a user hook of Cursor.
    */
   command: string[];
   events: Name[];

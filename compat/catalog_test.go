@@ -82,3 +82,13 @@ func TestAntigravityCatalog(t *testing.T) {
 	m := r.listed(session.AntigravityCLI, "", ".gemini/antigravity-cli/settings.json")
 	r.sends(`"thinkingLevel":"`+strings.ToUpper(m.Efforts[0])+`"`, "agy", "--model", m.ID, "--effort", m.Efforts[0], "-p", "hi")
 }
+
+// Grok Build tells no efforts.
+func TestGrokCatalog(t *testing.T) {
+	r := grokRig(t)
+	list, err := models.List(context.Background(), session.GrokCLI, models.Query{Dir: r.work, Env: r.vars})
+	if err != nil || len(list) != 1 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	r.sends(`"model":"fake"`, "grok", "-m", list[0].ID, "-p", "hi")
+}

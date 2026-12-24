@@ -61,7 +61,8 @@ type place struct {
 // out, or a policy an administrator set elsewhere than in a file. For Codex
 // Desktop it asks an App Server of its own, which leaves a CODEX_HOME that Codex
 // has opened before as it is, and adds an installation id, an empty temporary
-// directory and the skills of Codex to another.
+// directory and the skills of Codex to another. For Grok Build it runs grok
+// inspect, which adds the user guide to a GROK_HOME that has none.
 func Check(ctx context.Context, surface session.Surface, scope string, b Binding, roots Roots, cwd string) ([]Readiness, error) {
 	registration, err := Bind(surface, b)
 	if err != nil {
@@ -81,8 +82,11 @@ func Check(ctx context.Context, surface session.Surface, scope string, b Binding
 		missing = p.missing(registration)
 	}
 	held := func(Name) verdict { return holders[surface.Harness()](p) }
-	if surface.Harness() == "codex" {
-		held = p.codex(ctx, []byte(registration.Content))
+	switch content := []byte(registration.Content); surface.Harness() {
+	case "codex":
+		held = p.codex(ctx, content)
+	case "grok":
+		held = p.grok(ctx, content)
 	}
 	var list []Readiness
 	for _, event := range b.Events {
@@ -97,7 +101,8 @@ func Check(ctx context.Context, surface session.Surface, scope string, b Binding
 	return list, nil
 }
 
-// holders tell what keeps a harness from running the hooks of a place.
+// holders tell what keeps a harness from running the hooks of a place, for those
+// that Check does not ask.
 var holders = map[string]func(place) verdict{"claude-code": place.claude, "antigravity": place.antigravity, "pi": place.pi, "opencode": place.openCode,
 	"cursor": func(place) verdict {
 		return maybe("not checked for the Cursor SDK, whose settingSources option decides")

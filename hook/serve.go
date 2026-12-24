@@ -19,7 +19,8 @@ import (
 // harness treats as a failed hook.
 //
 // Serve passes without calling handle what is no event of the surface: Grok
-// Build also runs the hooks of Claude Code.
+// Build also runs the hooks of Claude Code, and its own Stop once more when a
+// session closes.
 func Serve(surface session.Surface, in io.Reader, out io.Writer, handle func(Event) (Reply, error)) error {
 	supports, err := surface.Capabilities("")
 	if err != nil {
@@ -49,7 +50,8 @@ func Serve(surface session.Surface, in io.Reader, out io.Writer, handle func(Eve
 var errNoEvent = errors.New("the hook ran for no event of the surface")
 
 // payload joins the input fields of every harness that runs commands itself.
-// Claude Code, Codex and Cursor use snake case, Antigravity camel case.
+// Claude Code, Codex and Cursor use snake case, Antigravity camel case and Grok
+// Build both.
 type payload struct {
 	HookEventName      string          `json:"hook_event_name"`
 	SessionID          string          `json:"session_id"`
@@ -64,6 +66,7 @@ type payload struct {
 	Error              json.RawMessage `json:"error"`
 	ErrorMessage       json.RawMessage `json:"error_message"`
 	Source             string          `json:"source"`
+	Reason             string          `json:"reason"`
 	StopHookActive     bool            `json:"stop_hook_active"`
 	LoopCount          int             `json:"loop_count"`
 	AgyEvent           string          `json:"hookEventName"`
@@ -102,17 +105,20 @@ func decode(harness string, raw []byte) (Event, payload, error) {
 	}
 	switch event.Name {
 	case BeforeTool, AfterTool:
-		event.Tool = p.tool()
+		event.Tool = p.tool(harness)
 		event.Permission = p.HookEventName == "PermissionRequest"
 		failure := first(p.Error, p.ErrorMessage)
 		event.Failed = len(failure) > 0
 		event.Result = first(failure, p.ToolResponse, p.ToolOutput, p.Result)
 	case SessionStart:
 		if p.Source != "" {
-			resumed := p.Source != "startup" && p.Source != "clear"
+			resumed := p.Source != "startup" && p.Source != "clear" && p.Source != "new"
 			event.Resumed = &resumed
 		}
 	case Stop:
+		if harness == "grok" && p.Reason != "end_turn" { // the session closed
+			return Event{}, p, errNoEvent
+		}
 		event.Continued = p.StopHookActive || p.ContinuationActive || p.LoopCount > 0
 	default:
 		return Event{}, p, fmt.Errorf("%s event %q is not bound", harness, p.HookEventName)
@@ -120,11 +126,28 @@ func decode(harness string, raw []byte) (Event, payload, error) {
 	return event, p, nil
 }
 
-func (p payload) tool() *Tool {
+func (p payload) tool(harness string) *Tool {
 	if p.ToolCall != nil {
 		return &Tool{tool.Call{Name: p.ToolCall.Name, Input: p.ToolCall.Args}, p.ToolCall.ID}
 	}
-	return &Tool{tool.Call{Name: p.ToolName, Input: p.ToolInput}, p.ToolUseID}
+	call := tool.Call{Name: p.ToolName, Input: p.ToolInput}
+	if harness == "grok" && strings.Contains(p.ToolName, "__") {
+		call.Input = unwrapped(call)
+	}
+	return &Tool{call, p.ToolUseID}
+}
+
+// unwrapped returns the arguments of an MCP tool, which Grok Build puts beside
+// its name.
+func unwrapped(call tool.Call) json.RawMessage {
+	var wrapper struct {
+		Name  string          `json:"tool_name"`
+		Input json.RawMessage `json:"tool_input"`
+	}
+	if json.Unmarshal(call.Input, &wrapper) != nil || wrapper.Name != call.Name || wrapper.Input == nil {
+		return call.Input
+	}
+	return wrapper.Input
 }
 
 // first returns the first value that carries something: harnesses send empty

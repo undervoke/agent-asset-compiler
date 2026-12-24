@@ -21,6 +21,12 @@ allow	hook	claude-code	permission_mode=auto	unknown	""	a check where the classif
 allow	hook	claude-code	permission_mode=plan	unknown	""	what the call does: plan mode runs one that only reads and asks about any other
 allow	command,mcp,hook	codex-desktop	""	run	0.179.0-alpha.5.1	""
 allow	*	pi	""	run	1.10.0	""
+allow	command,read,grep,glob,web_search,web_fetch,subagent	grok-cli	""	run	""	documented
+allow	mcp	grok-cli	""	run	""	documented
+allow	write,edit	grok-cli	permission_mode=default|acceptEdits|auto|dontAsk|bypassPermissions	run	""	documented
+allow	write,edit	grok-cli	permission_mode=plan	unknown	""	which file it is: plan mode refuses every edit but that of a markdown file
+allow	shell,*	grok-cli	permission_mode=default|acceptEdits|plan|auto|dontAsk	unknown	""	whether Grok Build can check the whole line, because the mode decides about any other
+allow	shell,*	grok-cli	permission_mode=bypassPermissions	run	""	documented
 allow	command,mcp,read,write,edit,hook	antigravity-acp	toolPermission=request-review|proceed-in-sandbox|always-proceed;mode=default|accept-edits|plan	run	1.6.1	""
 allow	shell	antigravity-acp	mode=default|accept-edits|plan	run	1.6.1	""
 allow	command,mcp,read,write,edit,hook	antigravity-acp	toolPermission=strict;mode=default|accept-edits|plan	prompt	1.6.1	""
@@ -41,6 +47,13 @@ allow	hook	claude-stream-json	permission_mode=default|manual|acceptEdits|bypassP
 allow	hook	claude-stream-json	permission_mode=auto	unknown	""	a check where the classifier of auto mode works
 allow	hook	claude-stream-json	permission_mode=plan	unknown	""	what the call does: plan mode runs one that only reads and asks about any other
 allow	*	pi-rpc	""	run	1.10.0	""
+allow	command,read,grep,glob,web_search,web_fetch,subagent	grok-acp	""	run	""	documented
+allow	mcp,write,edit	grok-acp	permission_mode=default	run	2.0.25	""
+allow	mcp	grok-acp	permission_mode=acceptEdits|plan|auto|dontAsk|bypassPermissions	run	""	documented
+allow	write,edit	grok-acp	permission_mode=acceptEdits|auto|dontAsk|bypassPermissions	run	""	documented
+allow	write,edit	grok-acp	permission_mode=plan	unknown	""	which file it is: plan mode refuses every edit but that of a markdown file
+allow	shell,*	grok-acp	permission_mode=default|acceptEdits|plan|auto|dontAsk	unknown	""	whether Grok Build can check the whole line, because the mode decides about any other
+allow	shell,*	grok-acp	permission_mode=bypassPermissions	run	""	documented
 ask	command,shell,mcp,read,write,edit,hook	opencode	client=mini|api	prompt	2.5.1	""
 ask	command,shell,mcp,read,write,edit,hook	opencode	client=tui;auto=false	prompt	2.5.1	""
 ask	command,shell,mcp,read,write,edit,hook	opencode	client=run;auto=false	reject	2.5.1	""
@@ -72,6 +85,16 @@ ask	mcp	codex-desktop	approval_policy=on-request|granular;approvals_reviewer=aut
 ask	mcp	codex-desktop	approval_policy=never;sandbox_mode=read-only|workspace-write	reject	0.179.0-alpha.5.1	""
 ask	mcp	codex-desktop	approval_policy=never;sandbox_mode=danger-full-access	run	0.179.0-alpha.5.1	""
 ask	*	pi	""	prompt	1.10.0	""
+ask	command,shell	grok-cli	permission_mode=default|acceptEdits|plan|auto|bypassPermissions	prompt	""	documented
+ask	mcp,read,write,edit,grep,glob,web_search,web_fetch	grok-cli	permission_mode=bypassPermissions	run	""	documented
+ask	mcp,read,grep,glob,web_search,web_fetch,subagent	grok-cli	permission_mode=default|acceptEdits|plan|auto	prompt	""	documented
+ask	write,edit	grok-cli	permission_mode=default|auto	prompt	""	documented
+ask	write,edit	grok-cli	permission_mode=acceptEdits	unknown	""	whether the file is under the working directory, where the mode runs every edit
+ask	write,edit	grok-cli	permission_mode=plan	unknown	""	which file it is: plan mode refuses every edit but that of a markdown file
+ask	hook	grok-cli	permission_mode=bypassPermissions	prompt	2.0.25	""
+ask	hook	grok-cli	permission_mode=default|acceptEdits	prompt	""	documented
+ask	hook	grok-cli	permission_mode=auto	prompt	""	documented; the classifier of the mode can refuse the call before
+ask	command,shell,mcp,read,write,edit,grep,glob,web_search,web_fetch,subagent,hook	grok-cli	permission_mode=dontAsk	reject	""	documented
 ask	command,shell,mcp,hook	antigravity-acp	mode=default|accept-edits|plan	prompt	1.6.1	""
 ask	read,write,edit	antigravity-acp	toolPermission=request-review|proceed-in-sandbox|strict;mode=default|accept-edits|plan	prompt	1.6.1	""
 ask	read,write,edit	antigravity-acp	toolPermission=always-proceed;mode=default|accept-edits|plan	run	1.6.1	""
@@ -89,3 +112,16 @@ ask	shell	claude-stream-json	permission_mode=default|manual|bypassPermissions;sa
 ask	hook	claude-stream-json	prompt_tool=stdio	prompt	2.1.353	""
 ask	hook	claude-stream-json	prompt_tool=none	reject	2.1.353	""
 ask	*	pi-rpc	""	prompt	1.10.0	""
+ask	command	grok-acp	permission_mode=default|bypassPermissions	prompt	2.0.25	""
+ask	command	grok-acp	permission_mode=acceptEdits|plan|auto	prompt	""	documented
+ask	shell	grok-acp	permission_mode=default|acceptEdits|plan|auto|bypassPermissions	prompt	""	documented
+ask	mcp,read,write,edit	grok-acp	permission_mode=bypassPermissions	run	2.0.25	""
+ask	grep,glob,web_search,web_fetch	grok-acp	permission_mode=bypassPermissions	run	""	documented
+ask	mcp,read,grep,glob,web_search,web_fetch,subagent	grok-acp	permission_mode=default|acceptEdits|plan|auto	prompt	""	documented
+ask	write,edit	grok-acp	permission_mode=default|auto	prompt	""	documented
+ask	write,edit	grok-acp	permission_mode=acceptEdits	unknown	""	whether the file is under the working directory, where the mode runs every edit
+ask	write,edit	grok-acp	permission_mode=plan	unknown	""	which file it is: plan mode refuses every edit but that of a markdown file
+ask	hook	grok-acp	permission_mode=default|bypassPermissions	prompt	2.0.25	""
+ask	hook	grok-acp	permission_mode=acceptEdits	prompt	""	documented
+ask	hook	grok-acp	permission_mode=auto	prompt	""	documented; the classifier of the mode can refuse the call before
+ask	command,shell,mcp,read,write,edit,grep,glob,web_search,web_fetch,subagent,hook	grok-acp	permission_mode=dontAsk	reject	""	documented

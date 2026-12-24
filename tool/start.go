@@ -61,6 +61,7 @@ var switchScopes = map[session.Surface]string{
 	session.Pi:             "entry",
 	session.AntigravityCLI: "entry",
 	session.ClaudeCode:     "project",
+	session.GrokCLI:        "entry",
 }
 
 // toggle is the key of a server's entry that turns it off.
@@ -77,6 +78,7 @@ var toggles = map[string]toggle{
 	"codex":       {"settings", []string{"mcp_servers"}, "enabled", false, true},
 	"pi":          {"mcp", []string{"mcpServers"}, "enabled", false, false},
 	"antigravity": {"mcp", []string{"mcpServers"}, "disabled", true, true},
+	"grok":        {"settings", []string{"mcp_servers"}, "enabled", false, true},
 }
 
 // Configure is Expose that also plans which servers the harness starts with a

@@ -31,6 +31,7 @@ var mcpStyles = map[string]mcpStyle{
 	"opencode":    {join: "_", other: regexp.MustCompile(`[^A-Za-z0-9_*-]`)},
 	"antigravity": {prefix: "mcp_", join: "_", other: regexp.MustCompile(`[^A-Za-z0-9_*-]`)},
 	"cursor":      {prefix: "MCP:"},
+	"grok":        {join: "__"}, // it skips a tool whose name would need more
 }
 
 func digest(h hash.Hash, length int, parts ...string) string {
@@ -110,8 +111,9 @@ func identifyMCP(harness string, call Call, servers []Server, rules []Rule) (tar
 			targets = append(targets, Target{Server: s.Name, Tool: tool})
 		}
 	}
-	if name, ok := strings.CutPrefix(call.Name, "mcp__"); ok && len(targets) == 0 && style.join == "__" {
-		server, tool, _ := strings.Cut(name, "__")
+	name, ok := strings.CutPrefix(call.Name, style.prefix)
+	server, tool, split := strings.Cut(name, "__")
+	if ok && len(targets) == 0 && style.join == "__" && (split || style.prefix != "") {
 		targets = append(targets, Target{Server: server, Tool: tool})
 	}
 	return targets

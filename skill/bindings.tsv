@@ -4,18 +4,21 @@ ask_tool	opencode		text		question
 ask_tool	codex		text		request_user_input or request_user_input_async
 ask_tool	pi		text		ask_user_question
 ask_tool	antigravity		text		ask_question
+ask_tool	grok		text		AskQuestion
 mcp_call	claude-code		direct		""
 mcp_call	opencode		direct		""
 mcp_call	codex		direct		""
 mcp_call	pi		proxy		mcp
 mcp_call	antigravity		direct		""
 mcp_call	cursor		direct		""
+mcp_call	grok		direct		""
 skill_name	claude-code		rule		alias
 skill_name	opencode		rule		alias
 skill_name	codex		rule		id
 skill_name	pi		rule		hyphenated-alias
 skill_name	antigravity		rule		id
 skill_name	cursor		rule		id
+skill_name	grok		rule		hyphenated-alias
 peer_invocation	claude-code		prefix		/
 peer_invocation	claude-code		rule		alias
 peer_invocation	opencode		prefix		@
@@ -28,6 +31,8 @@ peer_invocation	antigravity		prefix		/
 peer_invocation	antigravity		rule		id
 peer_invocation	cursor		prefix		/
 peer_invocation	cursor		rule		alias
+peer_invocation	grok		prefix		/
+peer_invocation	grok		rule		hyphenated-alias
 when_to_use	claude-code		frontmatter	when_to_use	""
 argument_hint	claude-code		frontmatter	argument-hint	""
 arguments	claude-code		frontmatter	arguments	""
@@ -48,6 +53,8 @@ invocation_policy	antigravity	explicit-only	frontmatter	disable-model-invocation
 invocation_policy	antigravity	model-eligible	frontmatter	disable-model-invocation	false
 invocation_policy	cursor	explicit-only	frontmatter	disable-model-invocation	true
 invocation_policy	cursor	model-eligible	frontmatter	disable-model-invocation	false
+invocation_policy	grok	explicit-only	frontmatter	disable-model-invocation	true
+invocation_policy	grok	model-eligible	frontmatter	disable-model-invocation	false
 user_invocable	claude-code		frontmatter	user-invocable	""
 disallowed_tools	claude-code		frontmatter	disallowed-tools	""
 user_skills	claude-code		path	claude_config_dir	skills
@@ -60,9 +67,12 @@ user_skills	pi		path	pi_coding_agent_dir	skills
 user_skills	pi		path	home	.pi/agent/skills
 user_skills	antigravity		path	home	.gemini/config/skills
 user_skills	cursor		path	home	.cursor/skills
+user_skills	grok		path	grok_home	skills
+user_skills	grok		path	home	.grok/skills
 project_skills	claude-code		path	project	.claude/skills
 project_skills	opencode		path	project	.opencode/skills
 project_skills	codex		path	project	.codex/skills
 project_skills	pi		path	project	.pi/skills
 project_skills	antigravity		path	project	.agents/skills
 project_skills	cursor		path	project	.cursor/skills
+project_skills	grok		path	project	.grok/skills

@@ -3,8 +3,12 @@ package hook
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -210,17 +214,26 @@ func (p place) codex(ctx context.Context, content []byte) func(Name) verdict {
 		if err != nil {
 			return maybe("the App Server of the bundled CLI: %v", err)
 		}
-		for _, row := range bindings {
-			if row.harness != "codex" || row.contract != string(event) {
-				continue
-			}
-			wanted, _ := p.entries(content, row.key)
-			if v := p.codexTrust(listed, row.key, wanted[0].command); v.state != Ready {
-				return v
-			}
+		v := p.first(event, content, func(key, command string) verdict { return p.codexTrust(listed, key, command) })
+		if v.state == "" {
+			return verdict{Ready, "as an App Server of the bundled CLI reports; Codex Desktop itself was not asked"}
 		}
-		return verdict{Ready, "as an App Server of the bundled CLI reports; Codex Desktop itself was not asked"}
+		return v
 	}
+}
+
+// first returns what holds back a native event behind this one, if any does.
+func (p place) first(event Name, content []byte, holds func(key, command string) verdict) verdict {
+	for _, row := range bindings {
+		if row.harness != p.surface.Harness() || row.contract != string(event) {
+			continue
+		}
+		wanted, _ := p.entries(content, row.key)
+		if v := holds(row.key, wanted[0].command); v.state != "" {
+			return v
+		}
+	}
+	return verdict{}
 }
 
 type codexHook struct {
@@ -258,7 +271,7 @@ func (p place) codexTrust(listed []codexHook, key, command string) verdict {
 	}
 	switch status := listed[i].TrustStatus; status {
 	case "trusted":
-		return verdict{state: Ready}
+		return verdict{}
 	case "untrusted":
 		return no("the user has not accepted the hook for %s in Codex Desktop", key)
 	case "modified":
@@ -266,4 +279,83 @@ func (p place) codexTrust(listed []codexHook, key, command string) verdict {
 	default:
 		return maybe("the App Server of the bundled CLI reports the hook for %s as %q", key, status)
 	}
+}
+
+// grok asks Grok Build for the hooks of a session in this folder. Which of them
+// the user turned off is only in a file, whose lines have no documented form.
+func (p place) grok(ctx context.Context, content []byte) func(Name) verdict {
+	home := cmp.Or(p.roots.GrokHome, filepath.Join(p.roots.Home, ".grok"))
+	inspect := sync.OnceValues(func() (grokReport, error) { return p.inspectGrok(ctx, home) })
+	return func(event Name) verdict {
+		report, err := inspect()
+		if err != nil {
+			return maybe("%v", err)
+		}
+		return p.first(event, content, func(key, command string) verdict { return p.grokTrust(report, key, command) })
+	}
+}
+
+type grokReport struct {
+	off            []string // the lines of disabled-hooks
+	ProjectTrusted bool
+	Permissions    struct {
+		Enforced []struct {
+			Setting, Source string
+			Enabled         bool
+		}
+	}
+	Hooks []struct {
+		Event, Target       string
+		Source              struct{ Path string }
+		WaitsForFolderTrust bool
+	}
+}
+
+func (p place) inspectGrok(ctx context.Context, home string) (report grokReport, err error) {
+	cmd := exec.CommandContext(ctx, "grok", "inspect", "--json")
+	cmd.Dir, cmd.Env = p.cwd, append(os.Environ(), "HOME="+p.roots.Home, "GROK_HOME="+home, "GROK_DISABLE_AUTOUPDATER=1")
+	output, err := cmd.Output()
+	if err != nil {
+		return report, fmt.Errorf("grok inspect: %w", err)
+	}
+	if err := json.Unmarshal(output, &report); err != nil {
+		return report, fmt.Errorf("grok inspect: %w", err)
+	}
+	off, err := os.ReadFile(filepath.Join(home, "disabled-hooks"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return report, err
+	}
+	report.off = strings.Split(string(off), "\n")
+	return report, nil
+}
+
+// grokTrust knows that Grok Build asks about an untrusted folder at the start of
+// a terminal. A worker does not ask and runs the hooks of the user anyway.
+func (p place) grokTrust(report grokReport, key, command string) verdict {
+	for _, policy := range report.Permissions.Enforced {
+		if policy.Setting == "nonManagedHooks" && !policy.Enabled {
+			return no("%s allows only managed hooks", policy.Source)
+		}
+	}
+	dir := resolved(filepath.Dir(p.path))
+	for _, hook := range report.Hooks {
+		if !strings.EqualFold(strings.ReplaceAll(hook.Event, "_", ""), key) || hook.Target != command || resolved(hook.Source.Path) != dir {
+			continue
+		}
+		name := "/" + p.Name + ":" + hook.Event + "[0].hooks[0]"
+		if p.scope == "project" {
+			name += " in " + dir
+		}
+		switch {
+		case slices.ContainsFunc(report.off, func(line string) bool { return strings.HasSuffix(line, name) }):
+			return no("the user turned the hook for %s off", key)
+		case hook.WaitsForFolderTrust && p.surface == session.GrokCLI:
+			return no("the folder is not trusted, so Grok Build asks at the start and holds hooks back until it is accepted")
+		}
+		return verdict{}
+	}
+	if p.scope == "project" && !report.ProjectTrusted {
+		return no("the folder is not trusted, so Grok Build does not read its hooks")
+	}
+	return no("Grok Build does not read %s when it starts in %s", p.path, p.cwd)
 }

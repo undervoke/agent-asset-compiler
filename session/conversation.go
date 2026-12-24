@@ -457,6 +457,10 @@ func (s Selection) read(ctx context.Context) (*transcript, error) {
 	if s.Retry != nil && s.Retry.ID == "" && s.Retry.Before == nil {
 		return nil, errors.New("an input to retry needs the ID it was sent with or the reference from before it")
 	}
+	if a.read == nil {
+		capabilities, _ := s.Store.Surface.Capabilities("")
+		return nil, fmt.Errorf("sessions of %s cannot be read: %s", s.Store.Surface, capabilities.Find("conversation_history", "records").Note)
+	}
 	t, err := a.read(ctx, s.Store.Dir, s.ID, s.Path)
 	if err != nil {
 		return nil, err

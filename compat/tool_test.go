@@ -89,16 +89,26 @@ func (r *rig) registerJSON(name string) {
 	}
 }
 
-var registeredServers = []string{"my-marks", "off"}
+// registerTOML is registerJSON for the form that Codex and Grok Build read.
+func (r *rig) registerTOML(name string) {
+	for _, server := range registeredServers {
+		r.toml(name, os.Args[0], "mcp_servers", server, "command")
+		r.toml(name, []string{"mcp", r.home, server}, "mcp_servers", server, "args")
+	}
+}
+
+var (
+	registeredServers = []string{"my-marks", "off"}
+	marks             = []tool.Server{{Name: "marks", As: "my-marks", Tools: []string{"beta-tool"}}}
+	started           = map[string]tool.State{"marks": tool.Enabled, "off": tool.Disabled}
+)
 
 // A stale exposure key leaves the actual declaration different from the path
 // Through reports. A known name can still be called. Delete with Exposure.Reach.
 func (r *rig) reach(surface session.Surface, path tool.Path, condition tool.Condition, want []tool.Path) []string {
 	r.t.Helper()
-	marks := []tool.Server{{Name: "marks", As: "my-marks", Tools: []string{"beta-tool"}}}
 	access := tool.Access{Target: tool.Target{Server: "marks"}, Paths: []tool.Path{path}}
-	start := map[string]tool.State{"marks": tool.Enabled, "off": tool.Disabled}
-	plan, err := tool.Configure(surface, tool.Exposure{Reach: []tool.Access{access}}, start, marks)
+	plan, err := tool.Configure(surface, tool.Exposure{Reach: []tool.Access{access}}, started, marks)
 	args := r.apply(surface, plan, err)
 	if got := plan.Results[0].Through(condition); !reflect.DeepEqual(got.Paths, want) {
 		r.t.Fatalf("want paths %v, got %+v", want, got)
@@ -161,11 +171,20 @@ func TestCodexReach(t *testing.T) {
 	r.m.script = []reply{{Tool: "beta_tool", Namespace: "mcp__my_marks"}}
 	// The model of the rig has no program to call tools from.
 	r.reach(session.CodexDesktop, tool.Scripted, tool.Condition{"tool_mode": "direct", "tool_search": "off"}, []tool.Path{})
-	for _, server := range registeredServers {
-		r.toml(".codex/config.toml", os.Args[0], "mcp_servers", server, "command")
-		r.toml(".codex/config.toml", []string{"mcp", r.home, server}, "mcp_servers", server, "args")
-	}
+	r.registerTOML(".codex/config.toml")
 	r.codexExec()
+	r.reached(false)
+	r.keptOff()
+}
+
+// Grok Build has no paths to choose from.
+func TestGrokACPServer(t *testing.T) {
+	r := grokRig(t)
+	r.m.script = []reply{{Tool: "CallMcpTool", Args: map[string]any{"server": "my-marks", "toolName": "beta-tool", "arguments": map[string]any{}}}}
+	plan, err := tool.Configure(session.GrokACP, tool.Exposure{}, started, marks)
+	args := r.apply(session.GrokACP, plan, err)
+	r.registerTOML(".grok/config.toml")
+	r.prompt(grokACP(r, args...))
 	r.reached(false)
 	r.keptOff()
 }
@@ -235,6 +254,13 @@ func TestCodexPermission(t *testing.T) {
 	r.trustCodexHooks()
 	approve := r.codexServer(map[string]any{"approvalPolicy": "on-request"})
 	approve()
+	r.enforced()
+}
+
+func TestGrokACPPermission(t *testing.T) {
+	r := grokRig(t)
+	args := r.permissions(session.GrokACP, grokTool, tool.Condition{"permission_mode": "default"})
+	r.prompt(grokACP(r, args...))
 	r.enforced()
 }
 

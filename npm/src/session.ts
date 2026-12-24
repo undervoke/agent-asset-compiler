@@ -1,12 +1,12 @@
 /** Names agent sessions, finds the route into one, reports what the surface it runs on supports, and reads and transfers saved conversations. */
 import { call, type CallOptions } from "./rpc.js";
 
-export type Harness = "opencode" | "antigravity" | "claude-code" | "codex" | "pi" | "cursor";
+export type Harness = "opencode" | "antigravity" | "claude-code" | "codex" | "pi" | "cursor" | "grok";
 
 /** One way to reach a harness: an interactive session, or a worker the caller launched. */
 export type Surface =
-  | "opencode" | "antigravity-cli" | "claude-code" | "codex-desktop" | "pi"
-  | "cursor-sdk" | "antigravity-acp" | "claude-stream-json" | "pi-rpc";
+  | "opencode" | "antigravity-cli" | "claude-code" | "codex-desktop" | "pi" | "grok-cli"
+  | "cursor-sdk" | "antigravity-acp" | "claude-stream-json" | "pi-rpc" | "grok-acp";
 
 export interface Identity {
   harness: Harness;
@@ -99,9 +99,9 @@ export interface Store {
   surface: Surface;
   /**
    * By harness: the configuration directory of Claude Code, `CODEX_HOME`, the directory of
-   * `opencode.db`, the session directory of Pi, the `--gemini_dir` of Antigravity, and the
-   * directory given to the `JsonlLocalAgentStore` of the Cursor SDK. A session directory of
-   * Pi without one folder per project gets new sessions directly, as `--session-dir` does.
+   * `opencode.db`, the session directory of Pi, the `--gemini_dir` of Antigravity, `GROK_HOME`,
+   * and the directory given to the `JsonlLocalAgentStore` of the Cursor SDK. A session directory
+   * of Pi without one folder per project gets new sessions directly, as `--session-dir` does.
    */
   dir: string;
 }
@@ -109,8 +109,8 @@ export interface Store {
 /** A stored session. Whether it runs or takes messages, only `connect` tells. */
 export interface Saved extends Identity {
   /**
-   * The file that holds the session, alone or among others. Empty when only the
-   * index of Codex Desktop still has the session.
+   * The file that holds the session, alone or among others. Empty for Grok Build, which does
+   * not tell it, and when only the index of Codex Desktop still has the session.
    */
   path: string;
   title?: string;

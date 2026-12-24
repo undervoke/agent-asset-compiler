@@ -38,8 +38,8 @@ export interface Query extends CallOptions {
   args?: string[];
   /**
    * The IDs of the models whose window is wanted on Claude Code, which sends
-   * about ten requests for each to its provider to tell. The others tell the
-   * window of every model without a request.
+   * about ten requests for each to its provider to tell. The others tell every
+   * window without a request, except Grok Build, which tells none.
    */
   windows?: string[];
 }

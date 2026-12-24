@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -191,6 +192,70 @@ func (r *rig) worker(surface session.Surface, name string, args ...string) *mess
 	var stdin io.Writer
 	stdin = r.stream(func(line []byte) { <-ready; r.answer(line, stdin); w.Observe(line) }, name, args...)
 	w, err := message.NewWorker(surface, "", "", stdin)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	close(ready)
+	return w
+}
+
+type acpOption struct {
+	ID   string `json:"optionId"`
+	Kind string
+}
+
+// allowed answers a permission request of ACP.
+func allowed(request json.RawMessage, options []acpOption) any {
+	i := slices.IndexFunc(options, func(o acpOption) bool { return o.Kind == "allow_once" })
+	return map[string]any{"jsonrpc": "2.0", "id": request, "result": map[string]any{"outcome": map[string]string{"outcome": "selected", "optionId": options[i].ID}}}
+}
+
+// acp starts a worker that speaks ACP, opens a new session or the given one, and
+// allows every tool it asks about.
+func (r *rig) acp(surface session.Surface, resume []string, name string, args ...string) *message.Worker {
+	var w *message.Worker
+	opened, ready := make(chan string, 1), make(chan struct{})
+	var send func(any)
+	stdin := r.stream(func(line []byte) {
+		var frame struct {
+			ID     json.RawMessage
+			Method string
+			Params struct{ Options []acpOption }
+			Result struct {
+				SessionID string `json:"sessionId"`
+			}
+			Error json.RawMessage
+		}
+		json.Unmarshal(line, &frame)
+		if frame.Method == "session/request_permission" {
+			r.asked.Add(1)
+			send(allowed(frame.ID, frame.Params.Options))
+		}
+		if string(frame.ID) == "2" && frame.Method == "" {
+			id := frame.Result.SessionID
+			if len(resume) > 0 && frame.Error == nil {
+				id = resume[0]
+			}
+			opened <- id
+			<-ready
+		}
+		if w != nil {
+			w.Observe(line)
+		}
+	}, name, args...)
+	send = func(frame any) { json.NewEncoder(stdin).Encode(frame) }
+	send(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{"protocolVersion": 1, "clientCapabilities": map[string]any{}}})
+	open, params := "session/new", map[string]any{"cwd": r.work, "mcpServers": []any{}}
+	if len(resume) > 0 {
+		open, params["sessionId"] = "session/load", resume[0]
+	}
+	send(map[string]any{"jsonrpc": "2.0", "id": 2, "method": open, "params": params})
+	id := <-opened
+	if id == "" {
+		close(ready)
+		r.t.Fatalf("%s did not open the session", name)
+	}
+	w, err := message.NewWorker(surface, "", id, stdin)
 	if err != nil {
 		r.t.Fatal(err)
 	}

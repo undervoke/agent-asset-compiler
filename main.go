@@ -27,7 +27,7 @@ func main() {
 		}
 		return
 	}
-	target := flag.String("target", "", "claude-code, opencode, codex, pi, antigravity, or cursor")
+	target := flag.String("target", "", "claude-code, opencode, codex, pi, antigravity, cursor, or grok")
 	scope := flag.String("scope", "", "user or project; also resolves the skill directory")
 	var roots skill.Roots
 	flag.StringVar(&roots.Home, "home", "", "home directory")
@@ -36,6 +36,7 @@ func main() {
 	flag.StringVar(&roots.CodexHome, "codex-home", "", "CODEX_HOME value")
 	flag.StringVar(&roots.ClaudeConfigDir, "claude-config-dir", "", "CLAUDE_CONFIG_DIR value")
 	flag.StringVar(&roots.PiCodingAgentDir, "pi-coding-agent-dir", "", "PI_CODING_AGENT_DIR value")
+	flag.StringVar(&roots.GrokHome, "grok-home", "", "GROK_HOME value")
 	flag.Parse()
 	if *target == "" || flag.NArg() != 0 {
 		fmt.Fprintln(os.Stderr, "usage: agent-protocol-kit -target TARGET [-scope SCOPE ROOTS...] < source.json")

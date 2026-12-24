@@ -27,9 +27,11 @@ func (r *rig) compacts(surface session.Surface, target models.Target, call func(
 	below.Used, above.Used = target.Tokens-500, target.Tokens+500
 	r.m.script = []reply{below, above, {Text: "end"}}
 	run(args)
-	r.keeps(surface, 2)
 	if c.Starts != target.Tokens || r.m.has(1, summarized) || !r.m.has(2, summarized) {
 		r.t.Errorf("starts at %d; compacted below the target: %v, above it: %v", c.Starts, r.m.has(1, summarized), r.m.has(2, summarized))
+	}
+	if surface.Harness() != "grok" { // session.Read does not read it
+		r.keeps(surface, 2)
 	}
 }
 
@@ -67,5 +69,12 @@ func TestAntigravityCompaction(t *testing.T) {
 	r := agyRig(t)
 	r.compacts(session.AntigravityACP, models.Target{Tokens: 60000, Scope: models.Scope{Launch: true}}, agyTool, func([]string) {
 		r.prompt(agyACP(r))
+	})
+}
+
+func TestGrokCompaction(t *testing.T) {
+	r := grokRig(t)
+	r.compacts(session.GrokACP, models.Target{Tokens: 64000, Window: 128000}, grokTool, func([]string) {
+		r.prompt(grokACP(r))
 	})
 }

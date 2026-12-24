@@ -25,6 +25,7 @@ An agent behaves differently depending on where it runs, so support is per surfa
 | Antigravity | CLI (`agy`) | `agy acp` |
 | Pi | CLI | RPC |
 | Cursor | | SDK |
+| Grok Build | CLI | `grok agent stdio` |
 
 Other surfaces, such as the Antigravity and Cursor IDEs, may read the same skill and hook files, but nothing is verified there.
 

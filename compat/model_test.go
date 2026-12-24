@@ -121,7 +121,7 @@ func (m *model) next(body []byte) (reply, int) {
 	if summarizes.Match(body) {
 		return reply{Text: summary}, -1
 	}
-	if !offersTools(body) {
+	if !offersTools(body) || titles.Match(body) {
 		return reply{Text: "ok"}, -1
 	}
 	m.mu.Lock()
@@ -138,6 +138,9 @@ func (m *model) next(body []byte) (reply, int) {
 // summarizes tells the request for a summary, by what each harness writes
 // there. The others offer no tools, but some do.
 var summarizes = regexp.MustCompile(`create a detailed summary of the conversation|MUST summarize the conversation above|Write a continuation summary|CONTEXT CHECKPOINT COMPACTION|Create a concise checkpoint|Update the existing (checkpoint|structured summary)`)
+
+// titles tells the request for a title of Grok Build, which offers a tool for it.
+var titles = regexp.MustCompile(`"name":"session_title"`)
 
 // summary has the form that each harness takes one in.
 const (

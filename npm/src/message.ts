@@ -142,7 +142,8 @@ class Worker {
   /**
    * Writes one message and waits until the output settles its fate or the
    * signal aborts, which leaves the outcome unknown until `recheck`. An ACP
-   * worker reports on a message sent during a turn only when that turn ends.
+   * worker reports on a message sent during a turn only when the turn that
+   * answers it ends.
    * Messages are written in the order of the calls. One whose write has not
    * begun when the signal aborts or the worker closes is never written, and
    * rejects.

@@ -52,6 +52,7 @@ var connectors = map[Surface]func(context.Context, Host, *Connection){
 	ClaudeCode:     connectClaude,
 	CodexDesktop:   connectCodex,
 	Pi:             connectPi,
+	GrokCLI:        connectGrok,
 }
 
 // Connect finds the route into an interactive session without sending input.

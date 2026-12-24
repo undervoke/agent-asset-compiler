@@ -55,6 +55,9 @@ func answer(dir string, surface session.Surface) error {
 		}
 		switch event.Name {
 		case hook.SessionStart:
+			if surface.Harness() == "grok" {
+				return hook.Reply{}, nil // it reads no answer
+			}
 			return hook.Reply{Context: "START-CONTEXT"}, nil
 		case hook.AfterTool:
 			return hook.Reply{Context: "AFTER-CONTEXT"}, nil
@@ -128,7 +131,7 @@ func (r *rig) lifecycle(surface session.Surface, call func(string) reply, start 
 	if result := seen[hook.AfterTool][0].Result; !strings.Contains(string(result), "TOOL-OUT") {
 		r.t.Errorf("the hook lost the tool output: %s", result)
 	}
-	if !r.m.has(0, "START-CONTEXT") || !r.m.has(1, "TOOL-OUT") || !r.m.has(1, "AFTER-CONTEXT") {
+	if surface.Harness() != "grok" && !r.m.has(0, "START-CONTEXT") || !r.m.has(1, "TOOL-OUT") || !r.m.has(1, "AFTER-CONTEXT") {
 		r.t.Error("the model lost session context, tool output or the hook addition")
 	}
 	if !r.m.has(2, "KEEP-GOING") || !seen[hook.Stop][1].Continued {
@@ -209,6 +212,18 @@ func TestOpenCodeDeny(t *testing.T) {
 	r := openCodeRig(t)
 	r.deny(session.OpenCode, openCodeTool, "DENIED")
 	r.promptOpenCode()
+	r.denied(1)
+}
+
+func TestGrokInteractiveHook(t *testing.T) {
+	r := grokRig(t)
+	r.lifecycle(session.GrokCLI, grokTool, func() { r.terminal("grok", "--trust", "--always-approve", "OPEN-0") })
+}
+
+func TestGrokACPDeny(t *testing.T) {
+	r := grokRig(t)
+	r.deny(session.GrokACP, grokTool, "DENIED")
+	r.prompt(grokACP(r))
 	r.denied(1)
 }
 

@@ -52,7 +52,8 @@ type Query struct {
 	Args []string // its options
 	// Windows are the IDs of the models whose window is wanted on Claude Code,
 	// which sends about ten requests for each to its provider to tell. The
-	// others tell the window of every model without a request.
+	// others tell every window without a request, except Grok Build, which tells
+	// none.
 	Windows []string
 }
 
@@ -68,6 +69,7 @@ var adapters = map[string]adapter{
 	"opencode":    {openCode, openCodeCompaction, nil},
 	"pi":          {pi, piCompaction, piStarts},
 	"antigravity": {antigravity, antigravityCompaction, nil},
+	"grok":        {grok, grokCompaction, nil},
 }
 
 // List starts a process of the harness, asks it, and ends it. No session and no
@@ -94,6 +96,19 @@ func (q Query) command(ctx context.Context, name string, args ...string) *exec.C
 	cmd := exec.CommandContext(ctx, name, append(args, q.Args...)...)
 	cmd.Dir, cmd.Env = q.Dir, q.environment()
 	return cmd
+}
+
+// printed returns what the models command of a harness prints.
+func (q Query) printed(ctx context.Context, name string) (string, error) {
+	q.Args = append(slices.Clip(q.Args), "models")
+	cmd := q.command(ctx, name)
+	var said strings.Builder
+	cmd.Stderr = &said
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("%s models: %w: %s", name, err, strings.TrimSpace(said.String()))
+	}
+	return string(out), nil
 }
 
 // process is a harness that answers on stdout until its stdin ends.

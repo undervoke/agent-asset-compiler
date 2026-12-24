@@ -27,6 +27,7 @@ import (
 //	             project; one without any gets new sessions directly, as
 //	             --session-dir does
 //	antigravity  the --gemini_dir
+//	grok         GROK_HOME
 //	cursor       the directory given to JsonlLocalAgentStore
 type Store struct {
 	Surface Surface `json:"surface"`
@@ -38,7 +39,8 @@ type Store struct {
 type Saved struct {
 	Identity
 	// Path is the file that holds the session, alone or among others. It is empty
-	// when only the index of Codex Desktop still has the session.
+	// for Grok Build, which does not tell it, and when only the index of Codex
+	// Desktop still has the session.
 	Path string `json:"path"`
 	// Title is the one the harness shows, or the first prompt on one line.
 	Title string `json:"title,omitempty"`
@@ -90,7 +92,8 @@ func located(dir, path string, patterns ...string) (string, error) {
 	return newest, nil
 }
 
-// archive reads and writes the sessions of one harness.
+// archive reads and writes the sessions of one harness. support.tsv tells why
+// one lacks a function.
 type archive struct {
 	list func(ctx context.Context, dir string, limit int) ([]Saved, error)
 	// read takes the path of the session, or else its ID.
@@ -105,6 +108,7 @@ var archives = map[string]archive{
 	"opencode":    {listOpenCode, readOpenCode, nil},
 	"pi":          {listPi, readPi, writePi},
 	"antigravity": {listAntigravity, readAntigravity, writeAntigravity},
+	"grok":        {listGrok, nil, nil},
 	"cursor":      {listCursor, readCursor, writeCursor},
 }
 
@@ -123,6 +127,8 @@ func (h Host) Store(surface Surface) (Store, error) {
 		s.Dir = cmp.Or(h.env("PI_CODING_AGENT_SESSION_DIR"), filepath.Join(h.dir("PI_CODING_AGENT_DIR", ".pi/agent"), "sessions"))
 	case "antigravity":
 		s.Dir = cmp.Or(h.GeminiDir, h.dir("", ".gemini"))
+	case "grok":
+		s.Dir = h.dir("GROK_HOME", ".grok")
 	case "cursor":
 		return s, errors.New("the Cursor SDK has no default store; pass the directory given to JsonlLocalAgentStore")
 	default:
