@@ -66,24 +66,28 @@ func (t transcripts) skip(c session.Connection) {
 // search settles the receipt if a record added since the last search shows the
 // delivery. A transcript can be large, so none is read twice.
 func (t transcripts) search(c session.Connection, r *Receipt) error {
-	paths, err := filepath.Glob(c.Route.Records)
-	if err != nil {
-		return err
+	found, err := t.find(c, func(line []byte) bool { return delivers(line, r.MessageID) })
+	if found {
+		r.set(Accepted, "the transcript records the delivery of "+r.MessageID)
 	}
-	for _, path := range paths {
-		found, err := t.searchFile(path, r.MessageID)
-		if err != nil {
-			return err
-		}
-		if found {
-			r.set(Accepted, "the transcript records the delivery of "+r.MessageID)
-			return nil
-		}
-	}
-	return nil
+	return err
 }
 
-func (t transcripts) searchFile(path, id string) (bool, error) {
+// find reports whether a record added since the last search matches.
+func (t transcripts) find(c session.Connection, match func([]byte) bool) (bool, error) {
+	paths, err := filepath.Glob(c.Route.Records)
+	if err != nil {
+		return false, err
+	}
+	for _, path := range paths {
+		if found, err := t.findIn(path, match); found || err != nil {
+			return found, err
+		}
+	}
+	return false, nil
+}
+
+func (t transcripts) findIn(path string, match func([]byte) bool) (bool, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return false, err
@@ -94,7 +98,7 @@ func (t transcripts) searchFile(path, id string) (bool, error) {
 	}
 	for lines := bufio.NewReader(file); ; {
 		line, err := lines.ReadBytes('\n')
-		if delivers(line, id) {
+		if match(line) {
 			return true, nil
 		}
 		if err == io.EOF {
