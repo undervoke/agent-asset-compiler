@@ -36,6 +36,7 @@ var methods = map[string]func(call, json.RawMessage) (any, error){
 	"session.current": method(func(_ call, p struct{ Env environment }) (any, error) {
 		return p.Env.host().Current()
 	}),
+	"session.variables": method(func(call, struct{}) (any, error) { return session.Variables(), nil }),
 	"session.running": method(func(c call, p struct{ Env environment }) (any, error) {
 		return p.Env.host().Running(c), nil
 	}),

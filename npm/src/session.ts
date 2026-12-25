@@ -72,6 +72,14 @@ export function current({ env = process.env, signal }: HostOptions = {}): Promis
   return call("session.current", { env }, { signal });
 }
 
+/**
+ * Names the environment variables in which `current` finds a session. A process inherits them, so
+ * remove them when you start a harness from within a session: `current` can find both otherwise.
+ */
+export function variables(): Promise<string[]> {
+  return call("session.variables", {});
+}
+
 /** Looks on every surface for the sessions that processes on this machine have open right now. */
 export function running({ env = process.env, signal }: HostOptions = {}): Promise<Running[]> {
   return call("session.running", { env }, { signal });

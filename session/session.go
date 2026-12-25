@@ -121,3 +121,15 @@ func (h Host) Current() (Identity, error) {
 	}
 	return Identity{}, fmt.Errorf("the environment names sessions of %s", strings.Join(names, " and "))
 }
+
+// Variables names the environment variables in which Current finds a session. A
+// process inherits them, so a caller that starts a harness from within a session
+// removes them: Current can find both sessions otherwise.
+func Variables() (names []string) {
+	for _, s := range surfaces {
+		if s.interactive {
+			names = append(names, s.env)
+		}
+	}
+	return names
+}
