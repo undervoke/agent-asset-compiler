@@ -63,15 +63,28 @@ func (r *rig) deliver(id session.Identity, request int) {
 	}
 }
 
+func (r *rig) open(surface session.Surface) []session.Process {
+	list := r.host().Running(r.t.Context())
+	return list[slices.IndexFunc(list, func(s session.Running) bool { return s.Surface == surface })].Processes
+}
+
 // A harness that changes how it registers its processes leaves the session out
 // of the list, which reads as if none were open. Delete with Host.Running.
 func (r *rig) lists(surface session.Surface, id session.Identity) {
 	r.t.Helper()
 	r.wait("the process to be listed with its session", func() bool {
-		list := r.host().Running(context.Background())
-		i := slices.IndexFunc(list, func(s session.Running) bool { return s.Surface == surface })
-		open := list[i].Processes
+		open := r.open(surface)
 		return len(open) == 1 && open[0].Identity == id && open[0].PID == r.pane && !open[0].Started.IsZero()
+	})
+}
+
+// A harness that renames what it tells of a session can make one that waits for
+// approval read as idle, so that nobody answers it. Delete each caller when its
+// harness loses identity status.
+func (r *rig) reaches(surface session.Surface, status session.Status) {
+	r.t.Helper()
+	r.wait("the session to be "+string(status), func() bool {
+		return slices.ContainsFunc(r.open(surface), func(p session.Process) bool { return p.Status == status })
 	})
 }
 

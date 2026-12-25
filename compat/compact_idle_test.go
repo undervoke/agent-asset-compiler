@@ -117,7 +117,7 @@ func TestHermesCompactIdle(t *testing.T) {
 	for i := range turns {
 		r.send(id, "OPEN-0")
 		r.m.call(i)
-		r.reaches(session.Idle)
+		r.reaches(session.Hermes, session.Idle)
 	}
 	if got := r.compactIdle(id); got.Outcome != message.CompactCompleted {
 		t.Fatalf("idle session: %+v", got)

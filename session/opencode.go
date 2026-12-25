@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/undervoke/agent-protocol-kit/internal/opencode"
 )
 
 // OpenCodePresence is the TUI plugin that records which session an OpenCode
@@ -56,25 +58,29 @@ func runningOpenCode(ctx context.Context, h Host) ([]Process, error) {
 	}), nil
 }
 
+// openCodeService is the background service, as it registered itself.
+type openCodeService struct {
+	opencode.Server
+	Version string
+}
+
+func (h Host) openCodeService() (service openCodeService, err error) {
+	err = readJSON(filepath.Join(h.dir("XDG_STATE_HOME", ".local/state"), "opencode", "service.json"), &service)
+	return service, err
+}
+
 // connectOpenCode asks the background service that owns every session of this
 // user. A session of a standalone or remote server is not registered there.
 func connectOpenCode(ctx context.Context, h Host, c *Connection) {
-	var service struct{ URL, Password, Version string }
-	path := filepath.Join(h.dir("XDG_STATE_HOME", ".local/state"), "opencode", "service.json")
-	if err := readJSON(path, &service); err != nil {
+	service, err := h.openCodeService()
+	if err != nil {
 		c.set(Unknown, "the OpenCode background service is not registered; a standalone server is not discoverable")
 		return
 	}
 	c.Version, c.Route = service.Version, Route{Address: service.URL, Secret: service.Password}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, service.URL+"/api/session/"+c.ID, nil)
-	if err != nil {
-		c.set(Unknown, err.Error())
-		return
-	}
-	request.SetBasicAuth("opencode", service.Password)
-	response, err := http.DefaultClient.Do(request)
+	response, err := service.Do(ctx, http.MethodGet, "/api/session/"+c.ID, nil)
 	if err != nil {
 		c.set(Unknown, "the registered OpenCode service does not answer")
 		return

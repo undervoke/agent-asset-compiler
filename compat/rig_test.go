@@ -160,18 +160,22 @@ func (r *rig) terminal(name string, args ...string) {
 	if out, err := r.command("tmux", start...).CombinedOutput(); err != nil {
 		r.t.Fatalf("tmux: %v %s", err, out)
 	}
-	pane, _ := r.command("tmux", "-S", socket, "display-message", "-p", "#{pane_pid}").Output()
-	pid, _ := strconv.Atoi(strings.TrimSpace(string(pane)))
+	pid, _ := strconv.Atoi(strings.TrimSpace(r.tmux("display-message", "-p", "#{pane_pid}")))
 	r.pane = pid
 	r.t.Cleanup(func() {
 		if r.t.Failed() || os.Getenv("APK_TRACE") != "" {
-			screen, _ := r.command("tmux", "-S", socket, "capture-pane", "-p").CombinedOutput()
-			r.t.Logf("screen:\n%s", screen)
+			r.t.Logf("screen:\n%s", r.tmux("capture-pane", "-p"))
 		}
-		r.command("tmux", "-S", socket, "kill-server").Run()
+		r.tmux("kill-server")
 		// The harness still writes into its home while it exits.
 		r.wait("the harness to exit", func() bool { return syscall.Kill(pid, 0) != nil })
 	})
+}
+
+// tmux runs a command on the server of terminal.
+func (r *rig) tmux(args ...string) string {
+	output, _ := r.command("tmux", append([]string{"-S", filepath.Join(r.home, "tmux")}, args...)...).CombinedOutput()
+	return string(output)
 }
 
 // prompt starts a turn for cases that exercise the worker's tools or settings.

@@ -5,8 +5,9 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"time"
+
+	"github.com/undervoke/agent-protocol-kit/internal/opencode"
 )
 
 type openCodeModel struct {
@@ -36,7 +37,7 @@ func openCode(ctx context.Context, q Query) ([]Model, error) {
 	if err := json.Unmarshal(line, &server); err != nil {
 		return nil, fmt.Errorf("opencode: %w: %s", err, line)
 	}
-	offered, err := openCodeOffer(ctx, server.URL, password)
+	offered, err := openCodeOffer(ctx, opencode.Server{URL: server.URL, Password: password})
 	var list []Model
 	for _, m := range offered {
 		if !m.Enabled {
@@ -55,30 +56,13 @@ func openCode(ctx context.Context, q Query) ([]Model, error) {
 }
 
 // openCodeOffer waits for the plugins of OpenCode, which provide the models.
-func openCodeOffer(ctx context.Context, url, password string) (offered []openCodeModel, err error) {
+func openCodeOffer(ctx context.Context, server opencode.Server) (offered []openCodeModel, err error) {
 	plugins := []struct{}{}
 	for began := time.Now(); len(plugins) == 0 && time.Since(began) < 5*time.Second; time.Sleep(25 * time.Millisecond) {
-		if err := openCodeData(ctx, url+"/api/plugin", password, &plugins); err != nil {
+		if err := server.Get(ctx, "/api/plugin", &plugins); err != nil {
 			return nil, err
 		}
 	}
-	err = openCodeData(ctx, url+"/api/model", password, &offered)
+	err = server.Get(ctx, "/api/model", &offered)
 	return offered, err
-}
-
-func openCodeData(ctx context.Context, url, password string, data any) error {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return err
-	}
-	request.SetBasicAuth("opencode", password)
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		return err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("opencode answered %s with %s", url, response.Status)
-	}
-	return json.NewDecoder(response.Body).Decode(&struct{ Data any }{data})
 }

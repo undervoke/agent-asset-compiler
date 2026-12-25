@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 
 	"github.com/undervoke/agent-protocol-kit/message"
@@ -56,7 +55,7 @@ func startHermes(r *rig, options ...string) (id session.Identity) {
 	r.terminal("hermes", options...)
 	r.pane = r.running[0].Process.Pid // which Running reports
 	r.wait("the session of the terminal", func() bool {
-		open := r.hermes()
+		open := r.open(session.Hermes)
 		if len(open) == 1 {
 			id = open[0].Identity
 		}
@@ -65,25 +64,13 @@ func startHermes(r *rig, options ...string) (id session.Identity) {
 	return id
 }
 
-func (r *rig) hermes() []session.Process {
-	list := r.host().Running(r.t.Context())
-	return list[slices.IndexFunc(list, func(s session.Running) bool { return s.Surface == session.Hermes })].Processes
-}
-
-func (r *rig) reaches(status session.Status) {
-	r.t.Helper()
-	r.wait("the session to be "+string(status), func() bool {
-		return slices.ContainsFunc(r.hermes(), func(p session.Process) bool { return p.Status == status })
-	})
-}
-
 func TestHermesSession(t *testing.T) {
 	r := hermesRig(t)
 	r.m.script = []reply{r.identifyWith(hermesTool)}
 	id := startHermes(r)
 	r.deliver(id, 0)
 	r.lists(session.Hermes, id)
-	r.reaches(session.Idle)
+	r.reaches(session.Hermes, session.Idle)
 	saved, err := r.store(session.Hermes).List(t.Context(), 0)
 	if err != nil || len(saved) != 1 || saved[0].Identity != id || saved[0].CWD != r.work {
 		t.Fatalf("saved sessions: %+v %v", saved, err)
@@ -99,7 +86,7 @@ func TestHermesSteer(t *testing.T) {
 	id := startHermes(r)
 	r.send(id, "OPEN-0")
 	r.wait("the running tool", func() bool { return r.exists("work/running") })
-	r.reaches(session.Working)
+	r.reaches(session.Hermes, session.Working)
 	receipt, err := message.Inject(t.Context(), r.connect(id), message.Message{Text: "STEER-1"})
 	if err != nil || receipt.Timing != message.NextAction || receipt.Outcome != message.Accepted {
 		t.Fatalf("receipt: %+v %v", receipt, err)

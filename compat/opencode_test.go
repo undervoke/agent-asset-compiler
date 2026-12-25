@@ -3,7 +3,6 @@
 package compat
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -11,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/undervoke/agent-protocol-kit/internal/opencode"
 	"github.com/undervoke/agent-protocol-kit/message"
 	"github.com/undervoke/agent-protocol-kit/session"
 )
@@ -30,23 +30,26 @@ func openCodeRig(t *testing.T) *rig {
 	return r
 }
 
-type openCodeService struct{ URL, Password string }
+func (r *rig) openCodeService() (service opencode.Server) {
+	readJSON(filepath.Join(r.home, ".local/state/opencode/service.json"), &service)
+	return service
+}
 
 // startOpenCode opens one session in a new service.
 func startOpenCode(r *rig) session.Identity {
-	var service openCodeService
-	path := filepath.Join(r.home, ".local/state/opencode/service.json")
 	r.stream(func([]byte) {}, "opencode", "serve", "--service", "--port", "0")
-	r.wait("the service", func() bool { return readJSON(path, &service) == nil && service.URL != "" })
+	r.wait("the service", func() bool { return r.openCodeService().URL != "" })
+	return r.createOpenCode(map[string]any{"location": map[string]string{"directory": r.work}})
+}
 
-	body, _ := json.Marshal(map[string]any{"location": map[string]string{"directory": r.work}})
+func (r *rig) createOpenCode(options map[string]any) session.Identity {
+	r.t.Helper()
+	service := r.openCodeService()
+	body, _ := json.Marshal(options)
 	var created struct{ Data struct{ ID string } }
 	// The service can publish its address while it still returns service_starting.
 	r.wait("the service to accept sessions", func() bool {
-		request, _ := http.NewRequest(http.MethodPost, service.URL+"/api/session", bytes.NewReader(body))
-		request.Header.Set("Content-Type", "application/json")
-		request.SetBasicAuth("opencode", service.Password)
-		response, err := http.DefaultClient.Do(request)
+		response, err := service.Do(r.t.Context(), http.MethodPost, "/api/session", body)
 		if err != nil {
 			return false
 		}
@@ -79,28 +82,19 @@ func openCodeTool(command string) reply {
 
 // approveOpenCode answers the session's pending permission request.
 func (r *rig) approveOpenCode(id session.Identity) {
-	var service openCodeService
-	readJSON(filepath.Join(r.home, ".local/state/opencode/service.json"), &service)
-	call := func(method, path string, body []byte) []byte {
-		request, _ := http.NewRequest(method, service.URL+"/api/session/"+id.ID+"/permission"+path, bytes.NewReader(body))
-		request.Header.Set("Content-Type", "application/json")
-		request.SetBasicAuth("opencode", service.Password)
-		response, err := http.DefaultClient.Do(request)
-		if err != nil {
-			r.t.Fatal(err)
-		}
-		defer response.Body.Close()
-		content, _ := io.ReadAll(response.Body)
-		return content
-	}
-	var pending struct{ Data []struct{ ID string } }
+	service, path := r.openCodeService(), "/api/session/"+id.ID+"/permission"
+	var pending []struct{ ID string }
 	r.wait("the permission request", func() bool {
-		json.Unmarshal(call(http.MethodGet, "", nil), &pending)
-		return len(pending.Data) > 0 || r.m.count() > 1
+		service.Get(r.t.Context(), path, &pending)
+		return len(pending) > 0 || r.m.count() > 1
 	})
-	if len(pending.Data) != 1 || r.exists("work/asked") {
+	if len(pending) != 1 || r.exists("work/asked") {
 		r.t.Fatalf("the call did not wait for approval: %+v", pending)
 	}
 	r.asked.Add(1)
-	call(http.MethodPost, "/"+pending.Data[0].ID+"/reply", []byte(`{"decision":"once"}`))
+	response, err := service.Do(r.t.Context(), http.MethodPost, path+"/"+pending[0].ID+"/reply", []byte(`{"decision":"once"}`))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	response.Body.Close()
 }

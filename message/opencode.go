@@ -1,7 +1,6 @@
 package message
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/undervoke/agent-protocol-kit/internal/opencode"
 	"github.com/undervoke/agent-protocol-kit/session"
 )
 
@@ -76,13 +76,8 @@ func waitsInOpenCode(ctx context.Context, c session.Connection, id string) (bool
 func openCode(ctx context.Context, c session.Connection, method, path string, body []byte) (int, []byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, method, c.Route.Address+"/api/session/"+path, bytes.NewReader(body))
-	if err != nil {
-		return 0, nil, err
-	}
-	request.Header.Set("Content-Type", "application/json")
-	request.SetBasicAuth("opencode", c.Route.Secret)
-	response, err := http.DefaultClient.Do(request)
+	server := opencode.Server{URL: c.Route.Address, Password: c.Route.Secret}
+	response, err := server.Do(ctx, method, "/api/session/"+path, body)
 	if err != nil {
 		return 0, nil, err
 	}
