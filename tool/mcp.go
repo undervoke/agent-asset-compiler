@@ -22,11 +22,13 @@ type mcpStyle struct {
 	max    int // 0 means no limit
 }
 
+var notWord = regexp.MustCompile(`[^A-Za-z0-9_*]`)
+
 var mcpStyles = map[string]mcpStyle{
 	"claude-code": {prefix: "mcp__", join: "__", other: regexp.MustCompile(`[^A-Za-z0-9_*-]`)},
-	"codex": {prefix: "mcp__", join: "__", other: regexp.MustCompile(`[^A-Za-z0-9_*]`),
+	"codex": {prefix: "mcp__", join: "__", other: notWord,
 		suffix: func(server, tool string) string { return digest(sha1.New(), 12, server, server, "", tool, tool) }},
-	"pi": {prefix: "mcp__", join: "__", other: regexp.MustCompile(`[^A-Za-z0-9_*]`), max: 64,
+	"pi": {prefix: "mcp__", join: "__", other: notWord, max: 64,
 		suffix: func(server, tool string) string { return digest(sha256.New(), 8, server, tool) }},
 	"opencode":    {join: "_", other: regexp.MustCompile(`[^A-Za-z0-9_*-]`)},
 	"antigravity": {prefix: "mcp_", join: "_", other: regexp.MustCompile(`[^A-Za-z0-9_*-]`)},
