@@ -97,6 +97,22 @@ func TestClaudeInteractiveSession(t *testing.T) {
 	r.lists(session.ClaudeCode, id)
 }
 
+func TestClaudeStatus(t *testing.T) {
+	r := claudeRig(t)
+	r.writeJSON(".claude/settings.json", map[string]any{"permissions": map[string]any{"defaultMode": "default"}})
+	r.m.script = []reply{claudeTool("touch running; until [ -e go ]; do sleep 0.1; done")}
+	id := session.Identity{Harness: "claude-code", ID: "6f1f1a52-0000-4000-8000-000000000013"}
+	r.terminal("claude", "--session-id", id.ID)
+	// A new home shows a dialog before the first turn, which nobody has to answer.
+	r.reaches(session.ClaudeCode, session.Idle)
+	r.send(id, "OPEN-0")
+	r.reaches(session.ClaudeCode, session.Waiting)
+	r.tmux("send-keys", "Enter")
+	r.reaches(session.ClaudeCode, session.Working)
+	r.write("work/go", "")
+	r.reaches(session.ClaudeCode, session.Idle)
+}
+
 func TestPiInteractiveSession(t *testing.T) {
 	r := piRig(t)
 	r.m.script = []reply{r.identifyWith(piTool)}
@@ -115,6 +131,27 @@ func TestOpenCodeSession(t *testing.T) {
 	r.deliver(id, 0)
 	r.terminal("opencode", "--session", id.ID)
 	r.lists(session.OpenCode, id)
+}
+
+func TestOpenCodeStatus(t *testing.T) {
+	r := openCodeRig(t)
+	r.merge(".config/opencode/opencode.json", []any{map[string]string{"action": "shell", "resource": "*", "effect": "ask"}}, "permissions")
+	r.write(".config/opencode/plugins/apk-presence/tui.ts", session.OpenCodePresence)
+	option := map[string]string{"label": "One", "description": "first"}
+	question := map[string]any{"question": "Which one?", "header": "Pick", "options": []any{option}}
+	r.m.script = []reply{openCodeTool("touch running; until [ -e go ]; do sleep 0.1; done"),
+		{Tool: "question", Args: map[string]any{"questions": []any{question}}}}
+	id := startOpenCode(r)
+	r.terminal("opencode", "--session", id.ID)
+	r.reaches(session.OpenCode, session.Idle)
+	// The terminal shows what a subagent asks.
+	subagent := r.createOpenCode(map[string]any{"parentID": id.ID})
+	r.send(subagent, "OPEN-0")
+	r.reaches(session.OpenCode, session.Waiting)
+	r.approveOpenCode(subagent)
+	r.reaches(session.OpenCode, session.Working)
+	r.write("work/go", "")
+	r.reaches(session.OpenCode, session.Waiting)
 }
 
 func TestAntigravityInteractiveSession(t *testing.T) {

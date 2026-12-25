@@ -44,8 +44,8 @@ export interface Process extends Identity {
   started?: string;
   /**
    * What the session was doing: `working` on a turn, `waiting` for the user in the middle of one,
-   * or `idle`. Missing where the surface does not tell, which `identity` `status` in its
-   * capabilities lists.
+   * or `idle`. Missing when the surface does not tell, which `identity` `status` in its
+   * capabilities explains.
    */
   status?: "working" | "waiting" | "idle";
 }

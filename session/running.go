@@ -42,8 +42,8 @@ type Process struct {
 	// Started tells the process from a later one with the same PID. It is zero
 	// when the system did not tell.
 	Started time.Time `json:"started,omitzero"`
-	// Status is empty where the surface does not tell it. identity status in
-	// support.tsv lists which do.
+	// Status is empty when the surface does not tell it. identity status in
+	// support.tsv lists which do, and where they leave it out.
 	Status Status `json:"status,omitempty"`
 }
 

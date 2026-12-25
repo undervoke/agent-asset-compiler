@@ -53,9 +53,13 @@ func runningOpenCode(ctx context.Context, h Host) ([]Process, error) {
 	if err := begin(ctx, list); err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(list, func(p Process) bool {
+	list = slices.DeleteFunc(list, func(p Process) bool {
 		return p.Started.IsZero() || p.Started.After(recorded[p.PID])
-	}), nil
+	})
+	if service, err := h.openCodeService(); err == nil && len(list) > 0 {
+		service.setStatus(ctx, list)
+	}
+	return list, nil
 }
 
 // openCodeService is the background service, as it registered itself.
@@ -67,6 +71,76 @@ type openCodeService struct {
 func (h Host) openCodeService() (service openCodeService, err error) {
 	err = readJSON(filepath.Join(h.dir("XDG_STATE_HOME", ".local/state"), "opencode", "service.json"), &service)
 	return service, err
+}
+
+// setStatus sets what each session is doing, where the service tells. A
+// subagent has a session of its own, which counts for the one that started it
+// too: the terminal of that one shows what the subagent asks, and the end of
+// the subagent wakes it.
+func (s openCodeService) setStatus(ctx context.Context, list []Process) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var active map[string]any
+	if s.Get(ctx, "/api/session/active", &active) != nil {
+		return
+	}
+	doing, traced := map[string][]Status{}, true
+	for id := range active {
+		for status := s.activeStatus(ctx, id); id != ""; {
+			doing[id] = append(doing[id], status)
+			var session openCodeSession
+			if s.Get(ctx, "/api/session/"+id, &session) != nil {
+				traced = false
+			}
+			id = session.ParentID
+		}
+	}
+	for i, p := range list {
+		switch all := doing[p.ID]; {
+		case slices.Contains(all, Waiting):
+			list[i].Status = Waiting
+		case !traced || slices.Contains(all, ""):
+			// The service left out something that can count for this session.
+		case len(all) > 0:
+			list[i].Status = Working
+		case s.rests(ctx, p.ID):
+			list[i].Status = Idle
+		}
+	}
+}
+
+// activeStatus tells whether an active session waits for the user, or nothing
+// when the service does not answer. It is for active ones only: asked about
+// another, the service first loads the project with its plugins.
+func (s openCodeService) activeStatus(ctx context.Context, id string) Status {
+	for _, kind := range []string{"/permission", "/form"} {
+		var pending []any
+		if s.Get(ctx, "/api/session/"+id+kind, &pending) != nil {
+			return ""
+		} else if len(pending) > 0 {
+			return Waiting
+		}
+	}
+	return Working
+}
+
+type openCodeSession struct {
+	ParentID string `json:"parentID"`
+	// Time tells when the session last began and ceased to work.
+	Time struct{ Busy, Idle float64 }
+}
+
+// rests reports whether neither the session nor one of the subagents that
+// changed last works. A terminal with --standalone runs them in a server of its
+// own, whose sessions the background service does not list as active, although
+// both use one database.
+func (s openCodeService) rests(ctx context.Context, id string) bool {
+	var session openCodeSession
+	var subagents []openCodeSession
+	if s.Get(ctx, "/api/session/"+id, &session) != nil || s.Get(ctx, "/api/session?parentID="+id, &subagents) != nil {
+		return false
+	}
+	return !slices.ContainsFunc(append(subagents, session), func(s openCodeSession) bool { return s.Time.Busy > s.Time.Idle })
 }
 
 // connectOpenCode asks the background service that owns every session of this

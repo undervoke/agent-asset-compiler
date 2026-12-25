@@ -60,6 +60,8 @@ func claudeToken(dir string, pid int, procStart string) string {
 	return ""
 }
 
+var claudeStatus = map[string]Status{"busy": Working, "waiting": Waiting, "idle": Idle}
+
 // runningClaude asks Claude Code, which documents this listing for scripts.
 func runningClaude(ctx context.Context, h Host) ([]Process, error) {
 	cmd := exec.CommandContext(ctx, "claude", "agents", "--json")
@@ -72,8 +74,10 @@ func runningClaude(ctx context.Context, h Host) ([]Process, error) {
 		return nil, failure("claude agents --json", err)
 	}
 	var sessions []struct {
-		PID       int
-		SessionID string `json:"sessionId"`
+		PID        int
+		SessionID  string `json:"sessionId"`
+		Status     string
+		WaitingFor string `json:"waitingFor"`
 	}
 	if err := json.Unmarshal(output, &sessions); err != nil {
 		return nil, fmt.Errorf("claude agents --json: %w", err)
@@ -81,9 +85,15 @@ func runningClaude(ctx context.Context, h Host) ([]Process, error) {
 	var list []Process
 	for _, s := range sessions {
 		// A background session stays listed after its process ended.
-		if s.PID != 0 && s.SessionID != "" {
-			list = append(list, Process{Identity: Identity{ID: s.SessionID}, PID: s.PID})
+		if s.PID == 0 || s.SessionID == "" {
+			continue
 		}
+		p := Process{Identity: Identity{ID: s.SessionID}, PID: s.PID, Status: claudeStatus[s.Status]}
+		// It tells this while no turn runs, as when /model is open.
+		if p.Status == Waiting && s.WaitingFor == "dialog open" {
+			p.Status = Idle
+		}
+		list = append(list, p)
 	}
 	return list, nil
 }
