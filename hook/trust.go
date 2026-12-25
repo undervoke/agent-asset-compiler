@@ -359,3 +359,58 @@ func (p place) grokTrust(report grokReport, key, command string) verdict {
 	}
 	return no("Grok Build does not read %s when it starts in %s", p.path, p.cwd)
 }
+
+// hermes asks Hermes Agent for the hooks in its config.yaml. It cannot see the
+// HERMES_ACCEPT_HOOKS of a gateway.
+func (p place) hermes(ctx context.Context, content []byte) func(Name) verdict {
+	list := sync.OnceValues(func() (string, error) { return p.askHermes(ctx, "hooks", "list") })
+	// An approval covers the command, whatever tools and options the entry has.
+	installed := sync.OnceValues(func() (string, error) { return p.askHermes(ctx, "config", "get", "hooks", "--json") })
+	return func(event Name) verdict {
+		listed, err := list()
+		if err != nil {
+			return maybe("%v", err)
+		}
+		return p.first(event, content, func(key, command string) verdict {
+			if v := p.hermesTrust(ctx, listed, key, command); v.state != "" {
+				return v
+			}
+			hooks, err := installed()
+			if err != nil {
+				return maybe("%v", err)
+			}
+			return p.compared([]byte(`{"hooks":`+hooks+`}`), content, key)
+		})
+	}
+}
+
+// hermesTrust reads the lines that hermes prints below the name of an event.
+func (p place) hermesTrust(ctx context.Context, listed, key, command string) verdict {
+	_, section, _ := strings.Cut(listed, "\n  ["+key+"]\n")
+	section, _, _ = strings.Cut(section, "\n\n")
+	_, line, found := strings.Cut("\n"+section, "\n    - "+command+" ")
+	if !found {
+		return no("%s does not run this command on %s", p.path, key)
+	}
+	line, _, _ = strings.Cut(line, "\n")
+	if strings.HasSuffix(line, "✓ allowed)") {
+		return verdict{}
+	}
+	switch accepts, err := p.askHermes(ctx, "config", "get", "hooks_auto_accept"); {
+	case err != nil:
+		return maybe("the user has not approved the hook for %s: %v", key, err)
+	case strings.TrimSpace(accepts) == "true":
+		return maybe("hooks_auto_accept approves the hook for %s once Hermes Agent loads it", key)
+	}
+	return no("the user has not approved the hook for %s, which hermes asks about when it starts in a terminal", key)
+}
+
+func (p place) askHermes(ctx context.Context, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "hermes", args...)
+	cmd.Dir, cmd.Env = p.cwd, append(os.Environ(), "HOME="+p.roots.Home, "HERMES_HOME="+filepath.Dir(p.path))
+	output, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("hermes %s: %w", strings.Join(args, " "), err)
+	}
+	return string(output), nil
+}

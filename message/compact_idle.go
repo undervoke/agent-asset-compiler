@@ -30,6 +30,7 @@ var idleCompactors = map[session.Surface]func(context.Context, session.Connectio
 	session.OpenCode:   compactOpenCode,
 	session.Pi:         compactPi,
 	session.ClaudeCode: compactClaude,
+	session.Hermes:     compactHermes,
 }
 
 // CompactIdle asks a session that the user has open to compact its context,

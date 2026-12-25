@@ -95,6 +95,9 @@ ask	hook	grok-cli	permission_mode=bypassPermissions	prompt	2.0.25	""
 ask	hook	grok-cli	permission_mode=default|acceptEdits	prompt	""	documented
 ask	hook	grok-cli	permission_mode=auto	prompt	""	documented; the classifier of the mode can refuse the call before
 ask	command,shell,mcp,read,write,edit,grep,glob,web_search,web_fetch,subagent,hook	grok-cli	permission_mode=dontAsk	reject	""	documented
+ask	hook	hermes	approvals.mode=manual|smart;yolo=false	prompt	1.1.0	""
+ask	hook	hermes	approvals.mode=off	run	1.1.0	""
+ask	hook	hermes	yolo=true	run	1.1.0	""
 ask	command,shell,mcp,hook	antigravity-acp	mode=default|accept-edits|plan	prompt	1.6.1	""
 ask	read,write,edit	antigravity-acp	toolPermission=request-review|proceed-in-sandbox|strict;mode=default|accept-edits|plan	prompt	1.6.1	""
 ask	read,write,edit	antigravity-acp	toolPermission=always-proceed;mode=default|accept-edits|plan	run	1.6.1	""

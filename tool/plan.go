@@ -152,6 +152,7 @@ var encoders = map[string]func(*planner, Rule) Result{
 	"antigravity": (*planner).antigravity,
 	"cursor":      (*planner).cursor,
 	"grok":        (*planner).grok,
+	"hermes":      func(*planner, Rule) Result { return Result{} }, // hooks only
 }
 
 // Expose converts what the model may discover.

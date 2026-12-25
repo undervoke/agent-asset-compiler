@@ -23,6 +23,10 @@ after_tool	grok	matched	PostToolUse	""
 after_tool	grok	matched	PostToolUseFailure	""
 session_start	grok	grouped	SessionStart	""
 stop	grok	grouped	Stop	""
+before_tool	hermes	flat	pre_tool_call	""
+after_tool	hermes	flat	post_tool_call	""
+session_start	hermes	flat	on_session_start	""
+stop	hermes	flat	on_session_end	""
 user_hooks	claude-code	path	claude_config_dir	settings.json
 user_hooks	claude-code	path	home	.claude/settings.json
 user_hooks	codex	path	codex_home	hooks.json
@@ -35,6 +39,8 @@ user_hooks	pi	path	pi_coding_agent_dir	extensions/{name}.ts
 user_hooks	pi	path	home	.pi/agent/extensions/{name}.ts
 user_hooks	grok	path	grok_home	hooks/{name}.json
 user_hooks	grok	path	home	.grok/hooks/{name}.json
+user_hooks	hermes	path	hermes_home	config.yaml
+user_hooks	hermes	path	home	.hermes/config.yaml
 project_hooks	claude-code	path	project	.claude/settings.json
 project_hooks	codex	path	project	.codex/hooks.json
 project_hooks	antigravity	path	project	.agents/hooks.json

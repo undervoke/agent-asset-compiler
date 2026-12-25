@@ -18,7 +18,8 @@ type Binding struct {
 	Name string `json:"name"`
 	// Command is the argv of a program that calls Serve. It starts in the
 	// directory of the session, except on Antigravity, on Grok Build, which
-	// starts it in the root of the repository, and for a user hook of Cursor.
+	// starts it in the root of the repository, on Hermes Agent, which starts it
+	// where its gateway was started, and for a user hook of Cursor.
 	Command []string `json:"command"`
 	Events  []Name   `json:"events"`
 	Tools   []string `json:"tools,omitempty"` // native tool names; none means every tool
@@ -30,6 +31,8 @@ type Binding struct {
 
 // Registration is a file that makes the harness run the command.
 type Registration struct {
+	// Content is JSON or TypeScript. An installer merges the JSON for Hermes
+	// Agent into the YAML of its config.yaml.
 	Content string `json:"content"`
 	// Shared means the file also holds entries of others, so an installer
 	// merges Content into it instead of replacing the file.
@@ -100,10 +103,13 @@ func (b Binding) native(harness string) map[string]any {
 			// Every harness here but Antigravity reads exit code 2 as a refusal, but
 			// a Go program that panics and a go tool that is missing end with it too.
 			run["command"] = shell(b.Command) + " || exit 1"
+			if harness == "hermes" { // it runs the command without a shell
+				run["command"] = shell([]string{"sh", "-c", shell(b.Command) + " || exit 1"})
+			}
 		} else {
 			// Each harness reads only its own key.
-			run[map[string]string{"claude-code": "onFailure", "cursor": "failClosed", "grok": "failClosed"}[harness]] =
-				map[string]any{"claude-code": "block", "cursor": true, "grok": true}[harness]
+			run[map[string]string{"claude-code": "onFailure", "cursor": "failClosed", "grok": "failClosed", "hermes": "fail_closed"}[harness]] =
+				map[string]any{"claude-code": "block", "cursor": true, "grok": true, "hermes": true}[harness]
 		}
 		entry := run
 		switch {
@@ -111,7 +117,7 @@ func (b Binding) native(harness string) map[string]any {
 			entry = map[string]any{"matcher": b.matcher(), "hooks": []any{run}}
 		case row.kind == "grouped":
 			entry = map[string]any{"hooks": []any{run}}
-		case harness == "cursor" && len(b.Tools) > 0 && strings.HasSuffix(row.contract, "_tool"):
+		case (harness == "cursor" || harness == "hermes") && len(b.Tools) > 0 && strings.HasSuffix(row.contract, "_tool"):
 			entry["matcher"] = b.matcher()
 		}
 		events[row.key] = []any{entry}

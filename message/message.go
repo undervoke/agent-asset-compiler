@@ -118,6 +118,7 @@ var adapters = map[session.Surface]adapter{
 	session.AntigravityCLI: {submitAntigravity, recheckAntigravity},
 	session.CodexDesktop:   {submitCodex, recheckCodex},
 	session.Pi:             {submitPi, recheckPi},
+	session.Hermes:         {submitHermes, recheckHermes},
 }
 
 // Inject delivers one message and starts the session when it is idle. An error

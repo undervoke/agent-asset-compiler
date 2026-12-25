@@ -62,7 +62,8 @@ type place struct {
 // Desktop it asks an App Server of its own, which leaves a CODEX_HOME that Codex
 // has opened before as it is, and adds an installation id, an empty temporary
 // directory and the skills of Codex to another. For Grok Build it runs grok
-// inspect, which adds the user guide to a GROK_HOME that has none.
+// inspect, which adds the user guide to a GROK_HOME that has none. For Hermes
+// Agent it runs hermes hooks list and hermes config get.
 func Check(ctx context.Context, surface session.Surface, scope string, b Binding, roots Roots, cwd string) ([]Readiness, error) {
 	registration, err := Bind(surface, b)
 	if err != nil {
@@ -79,7 +80,9 @@ func Check(ctx context.Context, surface session.Surface, scope string, b Binding
 		if p.path, err = Resolve(surface, scope, b.Name, roots); err != nil {
 			return nil, err
 		}
-		missing = p.missing(registration)
+		if surface != session.Hermes { // whose YAML only hermes itself reads here
+			missing = p.missing(registration)
+		}
 	}
 	held := func(Name) verdict { return holders[surface.Harness()](p) }
 	switch content := []byte(registration.Content); surface.Harness() {
@@ -87,6 +90,8 @@ func Check(ctx context.Context, surface session.Surface, scope string, b Binding
 		held = p.codex(ctx, content)
 	case "grok":
 		held = p.grok(ctx, content)
+	case "hermes":
+		held = p.hermes(ctx, content)
 	}
 	var list []Readiness
 	for _, event := range b.Events {

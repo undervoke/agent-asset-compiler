@@ -67,7 +67,7 @@ func strictest(rules []Rule, applies func(Rule) bool) int {
 // gateways are the tools through which a harness finds or runs others.
 // gatewayLimits has what else they do.
 var gateways = map[string][]string{"claude-code": {"ToolSearch"}, "opencode": {"execute"}, "pi": {"codemode", "tool_search"},
-	"grok": {"Execute", "GetMcpTools"}}
+	"grok": {"Execute", "GetMcpTools"}, "hermes": {"tool_search", "tool_describe"}}
 
 // split replaces a shell line by its commands. plain is false when the line
 // may do more than they show.

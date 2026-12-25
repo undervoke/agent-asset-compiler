@@ -38,7 +38,7 @@ func answer(dir string, surface session.Surface) error {
 	return hook.Serve(surface, os.Stdin, os.Stdout, func(event hook.Event) (hook.Reply, error) {
 		// Elsewhere "go tool" finds no module and the hook silently does nothing,
 		// which happens when run.ts loses its cwd. Delete this with run.ts.
-		runsElsewhere := surface.Harness() == "antigravity" || surface.Harness() == "cursor"
+		runsElsewhere := slices.Contains([]string{"antigravity", "cursor", "hermes"}, surface.Harness())
 		if at, _ := os.Getwd(); at != event.CWD && !runsElsewhere {
 			return hook.Reply{}, fmt.Errorf("runs in %s and not in %s", at, event.CWD)
 		}
@@ -50,8 +50,8 @@ func answer(dir string, surface session.Surface) error {
 		if err := json.NewEncoder(log).Encode(event); err != nil {
 			return hook.Reply{}, err
 		}
-		if surface == session.CursorSDK {
-			return hook.Reply{}, nil // the offline run ends by cancellation
+		if surface == session.CursorSDK || surface == session.Hermes {
+			return hook.Reply{}, nil // the offline run of one ends by cancellation, and the other reads no answer but to BeforeTool
 		}
 		switch event.Name {
 		case hook.SessionStart:
@@ -225,6 +225,29 @@ func TestGrokACPDeny(t *testing.T) {
 	r.deny(session.GrokACP, grokTool, "DENIED")
 	r.prompt(grokACP(r))
 	r.denied(1)
+}
+
+// Hermes takes no answer but to BeforeTool, so this is lifecycle without them.
+func TestHermesHook(t *testing.T) {
+	r := hermesRig(t)
+	r.write("work/marker", "TOOL-OUT\n")
+	r.m.script = []reply{hermesTool("cat marker")}
+	binding := r.install(session.Hermes, "user", "answer", hook.BeforeTool, hook.AfterTool, hook.SessionStart, hook.Stop)
+	r.approveHermes()
+	r.send(startHermes(r), "OPEN-0")
+	r.wait("the turn to stop", func() bool { return len(r.events()[hook.Stop]) > 0 })
+	seen := r.events()
+	list, err := hook.Check(t.Context(), session.Hermes, "user", binding, hook.Roots{Home: r.home}, r.work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range binding.Events {
+		r.observed(list, seen, name)
+	}
+	if result := seen[hook.AfterTool][0].Result; !strings.Contains(string(result), "TOOL-OUT") {
+		t.Errorf("the hook lost the tool output: %s", result)
+	}
+	r.identified(session.Hermes, seen[hook.BeforeTool][0])
 }
 
 func (r *rig) trustedTurn() {

@@ -23,6 +23,7 @@ const (
 	CodexDesktop     Surface = "codex-desktop"
 	Pi               Surface = "pi"
 	GrokCLI          Surface = "grok-cli"
+	Hermes           Surface = "hermes"
 	CursorSDK        Surface = "cursor-sdk"
 	AntigravityACP   Surface = "antigravity-acp"
 	ClaudeStreamJSON Surface = "claude-stream-json"

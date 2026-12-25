@@ -37,7 +37,7 @@ type Connection struct {
 // Route is what an adapter needs to reach the session. Secret authorizes input
 // into it, so a Connection never encodes its route.
 type Route struct {
-	Address    string // URL, socket path, or host:port
+	Address    string // URL, socket path, host:port, or the home of a Hermes gateway
 	Secret     string
 	Executable string // harness CLI that carries the request
 	Env        []string
@@ -54,6 +54,7 @@ var connectors = map[Surface]func(context.Context, Host, *Connection){
 	CodexDesktop:   connectCodex,
 	Pi:             connectPi,
 	GrokCLI:        connectGrok,
+	Hermes:         connectHermes,
 }
 
 // Connect finds the route into an interactive session without sending input.

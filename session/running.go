@@ -36,11 +36,25 @@ const (
 // Process has a session open. It can change to another session at any time.
 type Process struct {
 	Identity
+	// PID is that of the gateway for every session of Hermes Agent, whichever
+	// client shows it.
 	PID int `json:"pid"`
 	// Started tells the process from a later one with the same PID. It is zero
 	// when the system did not tell.
 	Started time.Time `json:"started,omitzero"`
+	// Status is empty where the surface does not tell it. identity status in
+	// support.tsv lists which do.
+	Status Status `json:"status,omitempty"`
 }
+
+// Status is what a session was doing when it was listed.
+type Status string
+
+const (
+	Working Status = "working" // on a turn, or about to start one
+	Waiting Status = "waiting" // for the user, in the middle of a turn
+	Idle    Status = "idle"
+)
 
 // finders list the processes of each surface that tells them. The note of
 // identity running in support.tsv says why another does not.
@@ -50,6 +64,7 @@ var finders = map[Surface]func(context.Context, Host) ([]Process, error){
 	ClaudeCode:     runningClaude,
 	Pi:             runningPi,
 	GrokCLI:        runningGrok,
+	Hermes:         runningHermes,
 }
 
 // Running looks on every surface for the sessions that are open right now. When

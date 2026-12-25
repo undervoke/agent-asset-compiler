@@ -27,7 +27,8 @@ const (
 type Event struct {
 	Name Name `json:"event"`
 	session.Identity
-	// CWD is where the session works, or where a shell call starts.
+	// CWD is where the session works, or where a shell call starts. It is empty
+	// on Hermes Agent, which does not tell.
 	CWD string `json:"cwd,omitempty"`
 
 	// Tool is set for BeforeTool and AfterTool.

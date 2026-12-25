@@ -4,6 +4,7 @@ package compat
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,10 +47,7 @@ func (r *rig) refusesBusy(id session.Identity) {
 	if got.Outcome != message.CompactRefused {
 		r.t.Fatalf("busy session: %+v", got)
 	}
-	r.m.call(2)
-	if !r.exists("work/survived") {
-		r.t.Fatal("the refused request ended the running turn")
-	}
+	r.wait("the running turn, which the refused request must not end", func() bool { return r.exists("work/survived") })
 }
 
 // busyScript answers two turns, of which the second runs until it is let go.
@@ -104,4 +102,29 @@ func TestClaudeCompactIdle(t *testing.T) {
 	id := session.Identity{Harness: "claude-code", ID: "6f1f1a52-0000-4000-8000-000000000012"}
 	r.terminal("claude", "--session-id", id.ID, "--plugin-dir", filepath.Join(r.home, "compactor"))
 	r.compactsIdle(id)
+}
+
+// compactsIdle has too few turns for Hermes, which keeps both ends of a
+// conversation and quotes the user in the summary.
+func TestHermesCompactIdle(t *testing.T) {
+	r := hermesRig(t)
+	const turns = 8
+	for i := range turns {
+		r.m.script = append(r.m.script, reply{Text: fmt.Sprintf("ANSWER-%d", i)})
+	}
+	r.m.script = append(r.m.script, busyScript(hermesTool)[1:]...)
+	id := startHermes(r)
+	for i := range turns {
+		r.send(id, "OPEN-0")
+		r.m.call(i)
+		r.reaches(session.Idle)
+	}
+	if got := r.compactIdle(id); got.Outcome != message.CompactCompleted {
+		t.Fatalf("idle session: %+v", got)
+	}
+	r.send(id, "NEXT-1")
+	if body := r.m.call(turns); !strings.Contains(body, summarized) || !strings.Contains(body, "NEXT-1") || strings.Contains(body, "ANSWER-2") {
+		t.Fatal("the turn after the compaction does not continue from its summary")
+	}
+	r.refusesBusy(id)
 }

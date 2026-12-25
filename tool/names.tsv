@@ -54,3 +54,12 @@ glob	grok	list_dir	Grep
 web_search	grok	web_search	WebSearch
 web_fetch	grok	web_fetch	WebFetch
 subagent	grok	spawn_subagent	Task
+read	hermes	read_file	""
+write	hermes	write_file	""
+edit	hermes	patch	""
+shell	hermes	terminal	""
+grep	hermes	search_files	""
+glob	hermes	search_files	""
+web_search	hermes	web_search	""
+web_fetch	hermes	web_extract	""
+subagent	hermes	delegate_task	""

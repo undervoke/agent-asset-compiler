@@ -14,7 +14,8 @@ export interface Binding {
   /**
    * The argv of a program that calls `serve`. It starts in the directory of the
    * session, except on Antigravity, on Grok Build, which starts it in the root of
-   * the repository, and for a user hook of Cursor.
+   * the repository, on Hermes Agent, which starts it where its gateway was started,
+   * and for a user hook of Cursor.
    */
   command: string[];
   events: Name[];
@@ -28,6 +29,7 @@ export interface Binding {
 
 /** A file that makes the harness run the command. */
 export interface Registration {
+  /** JSON or TypeScript. An installer merges the JSON for Hermes Agent into the YAML of its `config.yaml`. */
   content: string;
   /** The file also holds entries of others, so an installer merges `content` into it. */
   shared: boolean;
@@ -37,7 +39,7 @@ export interface Registration {
 
 export interface Event extends Identity {
   event: Name;
-  /** Where the session works, or where a shell call starts. */
+  /** Where the session works, or where a shell call starts. Missing on Hermes Agent, which does not tell. */
   cwd?: string;
   /** Set for `before_tool` and `after_tool`. */
   tool?: Call & { id?: string };

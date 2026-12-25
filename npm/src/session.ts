@@ -1,11 +1,11 @@
 /** Names agent sessions, finds the route into one, reports what the surface it runs on supports, and reads and transfers saved conversations. */
 import { call, type CallOptions } from "./rpc.js";
 
-export type Harness = "opencode" | "antigravity" | "claude-code" | "codex" | "pi" | "cursor" | "grok";
+export type Harness = "opencode" | "antigravity" | "claude-code" | "codex" | "pi" | "cursor" | "grok" | "hermes";
 
 /** One way to reach a harness: an interactive session, or a worker the caller launched. */
 export type Surface =
-  | "opencode" | "antigravity-cli" | "claude-code" | "codex-desktop" | "pi" | "grok-cli"
+  | "opencode" | "antigravity-cli" | "claude-code" | "codex-desktop" | "pi" | "grok-cli" | "hermes"
   | "cursor-sdk" | "antigravity-acp" | "claude-stream-json" | "pi-rpc" | "grok-acp";
 
 export interface Identity {
@@ -38,9 +38,16 @@ export interface Connection extends Identity {
 
 /** A process that has a session open. It can change to another session at any time. */
 export interface Process extends Identity {
+  /** That of the gateway for every session of Hermes Agent, whichever client shows it. */
   pid: number;
   /** Tells the process from a later one with the same `pid`. Missing when the system did not tell. */
   started?: string;
+  /**
+   * What the session was doing: `working` on a turn, `waiting` for the user in the middle of one,
+   * or `idle`. Missing where the surface does not tell, which `identity` `status` in its
+   * capabilities lists.
+   */
+  status?: "working" | "waiting" | "idle";
 }
 
 /** What one surface tells about the sessions that processes on this machine have open. */
@@ -100,7 +107,7 @@ export interface Store {
   /**
    * By harness: the configuration directory of Claude Code, `CODEX_HOME`, the directory of
    * `opencode.db`, the session directory of Pi, the `--gemini_dir` of Antigravity, `GROK_HOME`,
-   * and the directory given to the `JsonlLocalAgentStore` of the Cursor SDK. A session directory
+   * `HERMES_HOME`, and the directory given to the `JsonlLocalAgentStore` of the Cursor SDK. A session directory
    * of Pi without one folder per project gets new sessions directly, as `--session-dir` does.
    */
   dir: string;

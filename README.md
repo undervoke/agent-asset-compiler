@@ -26,6 +26,7 @@ An agent behaves differently depending on where it runs, so support is per surfa
 | Pi | CLI | RPC |
 | Cursor | | SDK |
 | Grok Build | CLI | `grok agent stdio` |
+| Hermes Agent | Any client of its gateway | |
 
 Other surfaces, such as the Antigravity and Cursor IDEs, may read the same skill and hook files, but nothing is verified there.
 

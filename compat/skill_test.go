@@ -79,3 +79,12 @@ func TestGrokACPSkill(t *testing.T) {
 	r.prompt(grokACP(r, "--trust"))
 	r.offeredSkill()
 }
+
+func TestHermesSkill(t *testing.T) {
+	r := hermesRig(t)
+	r.write("work/.git/HEAD", "ref: refs/heads/main\n")
+	r.merge(".hermes/config.yaml", []any{r.work}, "skills", "trusted_project_dirs")
+	r.projectSkill("hermes")
+	r.send(startHermes(r), "OPEN-0")
+	r.offeredSkill()
+}

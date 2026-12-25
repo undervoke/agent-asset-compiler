@@ -58,7 +58,9 @@ func (r *rig) deliver(id session.Identity, request int) {
 	if got := r.recipient(); got != id {
 		r.t.Fatalf("sent to %+v, received by %+v", id, got)
 	}
-	r.stores(c, "SESSION-1")
+	if c.Capabilities.Supports("conversation_history", "records") {
+		r.stores(c, "SESSION-1")
+	}
 }
 
 // A harness that changes how it registers its processes leaves the session out

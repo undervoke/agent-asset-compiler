@@ -34,6 +34,10 @@ var mcpStyles = map[string]mcpStyle{
 	"antigravity": {prefix: "mcp_", join: "_", other: regexp.MustCompile(`[^A-Za-z0-9_*-]`)},
 	"cursor":      {prefix: "MCP:"},
 	"grok":        {join: "__"}, // it skips a tool whose name would need more
+	"hermes": {prefix: "mcp__", join: "__", other: notWord, max: 64,
+		suffix: func(server, tool string) string {
+			return digest(sha256.New(), 8, "mcp__"+notWord.ReplaceAllString(server, "_")+"__"+notWord.ReplaceAllString(tool, "_"))
+		}},
 }
 
 func digest(h hash.Hash, length int, parts ...string) string {

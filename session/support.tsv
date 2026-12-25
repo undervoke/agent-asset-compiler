@@ -5,6 +5,7 @@ identity	current	claude-code	native	""	2.1.353	""
 identity	current	codex-desktop	native	""	0.180.0-alpha.5	""
 identity	current	pi	native	""	1.10.0	""
 identity	current	grok-cli	native	""	2.0.25	""
+identity	current	hermes	native	""	1.1.0	""
 identity	current	cursor-sdk	unsupported	""	""	exports no session ID to its tools
 identity	current	antigravity-acp	native	""	1.6.1	""
 identity	current	claude-stream-json	native	""	2.1.353	""
@@ -16,17 +17,31 @@ identity	running	claude-code	native	""	2.1.358	claude -p and --bare are listed t
 identity	running	codex-desktop	unsupported	""	""	whether Desktop has a thread open is not visible
 identity	running	pi	adapter	""	1.11.0	needs message.PiReceiver installed; an RPC worker that loads it is listed too
 identity	running	grok-cli	native	""	2.0.25	sessions open in a terminal, by active_sessions.json, whose rows are undocumented; a terminal stays listed after another took its session over; grok -p and grok agent stdio are not listed
+identity	running	hermes	native	0.23.2	1.1.0	the open sessions that the gateway of HERMES_HOME lists, without those of hermes -z, --source tool and Kanban; the PID is that of the gateway; one whose terminal was killed stays listed for up to sessions.orphan_end_grace_s, 300 seconds by default
 identity	running	cursor-sdk	unsupported	""	""	only the caller knows which process runs the agent
 identity	running	antigravity-acp	unsupported	""	""	holds no presence lock
 identity	running	claude-stream-json	unsupported	""	""	listed as claude-code, which does not tell them apart
 identity	running	pi-rpc	unsupported	""	""	listed as pi when it loads message.PiReceiver
 identity	running	grok-acp	unsupported	""	""	only the caller knows which process runs the agent
+identity	status	opencode	unsupported	""	""	""
+identity	status	antigravity-cli	unsupported	""	""	""
+identity	status	claude-code	unsupported	""	""	""
+identity	status	codex-desktop	unsupported	""	""	""
+identity	status	pi	unsupported	""	""	""
+identity	status	grok-cli	unsupported	""	""	""
+identity	status	hermes	native	0.23.2	1.1.0	an approval that waits reads as waiting
+identity	status	cursor-sdk	unsupported	""	""	""
+identity	status	antigravity-acp	unsupported	""	""	""
+identity	status	claude-stream-json	unsupported	""	""	""
+identity	status	pi-rpc	unsupported	""	""	""
+identity	status	grok-acp	unsupported	""	""	""
 connection	route	opencode	native	""	2.5.1	sessions of the background service only; --standalone is unsupported because it does not register in opencode/service.json (2.5.1)
 connection	route	antigravity-cli	native	""	1.6.1	a session started with --gemini_dir needs Host.GeminiDir; -p is unsupported because it publishes no AgentAPI address in daemon/cli_*.json (1.6.3)
 connection	route	claude-code	native	2.1.224	2.1.353	--bare is unsupported because it does not register an inbox (2.1.353)
 connection	route	codex-desktop	native	""	0.180.0-alpha.5	a stored thread; whether Desktop has it open is not visible
 connection	route	pi	adapter	""	1.10.0	needs message.PiReceiver installed
 connection	route	grok-cli	unsupported	""	2.0.25	no public route into an open TUI yet
+connection	route	hermes	native	0.23.2	1.1.0	sessions that identity running lists; APK does not start a gateway
 connection	route	cursor-sdk	unsupported	""	""	only the process that launched the worker holds its streams
 connection	route	antigravity-acp	unsupported	""	""	only the process that launched the worker holds its streams
 connection	route	claude-stream-json	unsupported	""	""	only the process that launched the worker holds its streams
@@ -38,6 +53,7 @@ connection	closed	claude-code	native	""	""	an orderly exit reads as unknown
 connection	closed	codex-desktop	unsupported	""	""	""
 connection	closed	pi	adapter	""	""	an orderly exit reads as unknown
 connection	closed	grok-cli	unsupported	""	2.0.25	the list of open sessions lacks those of grok -p and grok agent stdio
+connection	closed	hermes	unsupported	""	""	the gateway leaves some open sessions out of its list; see identity running
 connection	closed	cursor-sdk	unsupported	""	""	""
 connection	closed	antigravity-acp	unsupported	""	""	""
 connection	closed	claude-stream-json	unsupported	""	""	""
@@ -49,6 +65,7 @@ session_catalog	list	claude-code	native	""	2.1.354	""
 session_catalog	list	codex-desktop	native	""	0.180.0-alpha.5	""
 session_catalog	list	pi	native	""	1.10.0	""
 session_catalog	list	grok-cli	native	""	2.0.25	asks an agent that it starts, which adds to the logs of Grok Build; not verified with a signed-in account
+session_catalog	list	hermes	native	""	1.1.0	reads state.db; the runs of subagents and scheduled jobs are left out
 session_catalog	list	cursor-sdk	native	""	""	a JsonlLocalAgentStore only; its directory has no default
 session_catalog	list	antigravity-acp	native	""	1.6.1	""
 session_catalog	list	claude-stream-json	native	""	2.1.354	""
@@ -60,6 +77,7 @@ conversation_history	records	claude-code	adapter	""	2.1.354	""
 conversation_history	records	codex-desktop	adapter	""	0.180.0-alpha.5	thread_rolled_back records follow the stored format; 0.180.0-alpha.5 offers no call that writes one
 conversation_history	records	pi	adapter	""	1.10.0	""
 conversation_history	records	grok-cli	unsupported	""	2.0.25	its stored format is undocumented, and session/load runs the hooks and MCP servers of the user and takes the session from other processes; grok export prints a transcript
+conversation_history	records	hermes	unsupported	""	""	a compaction rewrites the stored conversation in place
 conversation_history	records	cursor-sdk	adapter	""	""	follows a store that the SDK loads, not one that the Cursor service wrote; tools other than the shell can lack arguments and results
 conversation_history	records	antigravity-acp	adapter	""	1.6.1	a cancelled turn is stored like one whose process ended
 conversation_history	records	claude-stream-json	adapter	""	2.1.354	""
@@ -71,6 +89,7 @@ conversation_history	context	claude-code	adapter	""	""	the files are those of cl
 conversation_history	context	codex-desktop	adapter	""	0.180.0-alpha.5	a summary that only the provider can read is reported as unreadable
 conversation_history	context	pi	adapter	""	""	the files are those of pi-rpc, which the case ran on
 conversation_history	context	grok-cli	unsupported	""	""	see records
+conversation_history	context	hermes	unsupported	""	""	see records
 conversation_history	context	cursor-sdk	adapter	""	""	follows a store that the SDK loads, not one that the Cursor service wrote; the place of a summary among the turns is not stored
 conversation_history	context	antigravity-acp	adapter	""	1.6.1	""
 conversation_history	context	claude-stream-json	adapter	""	2.1.354	""
@@ -82,6 +101,7 @@ conversation_history	retry	claude-code	native	""	""	by the UUID of the message
 conversation_history	retry	codex-desktop	adapter	""	""	the input needs the reference from before it and its exact text
 conversation_history	retry	pi	adapter	""	""	the input needs the reference from before it and its exact text
 conversation_history	retry	grok-cli	unsupported	""	""	see records
+conversation_history	retry	hermes	unsupported	""	""	see records
 conversation_history	retry	cursor-sdk	adapter	""	""	the input needs the reference from before it and its exact text
 conversation_history	retry	antigravity-acp	adapter	""	1.6.1	the input needs the reference from before it and its exact text
 conversation_history	retry	claude-stream-json	native	""	2.1.354	by the UUID of the message
@@ -93,6 +113,7 @@ conversation_transfer	target	claude-code	unsupported	""	""	APK creates sessions 
 conversation_transfer	target	codex-desktop	unsupported	""	""	APK creates sessions for workers only
 conversation_transfer	target	pi	unsupported	""	""	APK creates sessions for workers only
 conversation_transfer	target	grok-cli	unsupported	""	""	APK creates sessions for workers only
+conversation_transfer	target	hermes	unsupported	""	""	APK creates sessions for workers only
 conversation_transfer	target	cursor-sdk	adapter	""	""	verified against a local stand-in for the Cursor service only
 conversation_transfer	target	antigravity-acp	adapter	""	1.6.1	""
 conversation_transfer	target	claude-stream-json	adapter	""	2.1.354	""
@@ -104,6 +125,7 @@ inject	interrupt	claude-code	native	""	2.1.353	""
 inject	interrupt	codex-desktop	unknown	""	""	""
 inject	interrupt	pi	unknown	""	""	""
 inject	interrupt	grok-cli	unsupported	""	2.0.25	no public route into an open TUI yet
+inject	interrupt	hermes	unsupported	""	""	session.redirect acts during a model request only and stores no ID to recheck
 inject	interrupt	cursor-sdk	adapter	""	""	cancels the run
 inject	interrupt	antigravity-acp	unknown	""	""	""
 inject	interrupt	claude-stream-json	native	""	2.1.353	""
@@ -115,6 +137,7 @@ inject	next_action	claude-code	native	""	2.1.353	""
 inject	next_action	codex-desktop	unknown	""	""	""
 inject	next_action	pi	adapter	""	1.10.0	""
 inject	next_action	grok-cli	unsupported	""	2.0.25	no public route into an open TUI yet
+inject	next_action	hermes	native	0.23.2	1.1.0	queued first and then moved into the turn, so without another model call in that turn it starts the next one; sessions of messaging platforms take it as next_turn
 inject	next_action	cursor-sdk	native	""	""	only while the run offers steer
 inject	next_action	antigravity-acp	native	""	1.6.1	""
 inject	next_action	claude-stream-json	native	""	2.1.353	""
@@ -126,6 +149,7 @@ inject	next_turn	claude-code	native	""	2.1.353	""
 inject	next_turn	codex-desktop	native	""	0.180.0-alpha.5	the queue of a thread whose last turn was interrupted waits until the thread is continued; seen on the App Server of the bundled CLI
 inject	next_turn	pi	adapter	""	1.10.0	""
 inject	next_turn	grok-cli	unsupported	""	2.0.25	no public route into an open TUI yet
+inject	next_turn	hermes	native	0.23.2	1.1.0	several that wait can become one turn; joining the session runs the on_session_open hooks of the user
 inject	next_turn	cursor-sdk	adapter	""	""	waits for the run to end
 inject	next_turn	antigravity-acp	unknown	""	""	""
 inject	next_turn	claude-stream-json	native	""	2.1.353	""
@@ -137,6 +161,7 @@ wake	implicit	claude-code	native	""	2.1.353	""
 wake	implicit	codex-desktop	unsupported	""	""	""
 wake	implicit	pi	adapter	""	1.10.0	""
 wake	implicit	grok-cli	unsupported	""	""	""
+wake	implicit	hermes	native	0.23.2	1.1.0	""
 wake	implicit	cursor-sdk	native	""	""	""
 wake	implicit	antigravity-acp	native	""	1.6.1	""
 wake	implicit	claude-stream-json	native	""	2.1.353	""
@@ -148,6 +173,7 @@ wake	start	claude-code	unsupported	""	""	not needed: accepted input starts the s
 wake	start	codex-desktop	adapter	""	""	opens the thread in Codex Desktop
 wake	start	pi	unsupported	""	""	not needed: accepted input starts the session
 wake	start	grok-cli	unsupported	""	""	""
+wake	start	hermes	unsupported	""	""	not needed: accepted input starts the session
 wake	start	cursor-sdk	unsupported	""	""	not needed: accepted input starts the session
 wake	start	antigravity-acp	unsupported	""	""	not needed: accepted input starts the session
 wake	start	claude-stream-json	unsupported	""	""	not needed: accepted input starts the session
@@ -159,6 +185,7 @@ receipt	accepted	claude-code	native	""	2.1.353	the transcript; for one sent duri
 receipt	accepted	codex-desktop	native	""	0.180.0-alpha.5	the thread queue, then the turn
 receipt	accepted	pi	adapter	""	1.10.0	the receiver extension
 receipt	accepted	grok-cli	unsupported	""	""	""
+receipt	accepted	hermes	native	0.23.2	1.1.0	the gateway's stored admission; a terminal opened with hermes shows no approval prompt for a turn that a message starts, unlike hermes --tui
 receipt	accepted	cursor-sdk	native	""	""	the SDK call, whose run can still fail
 receipt	accepted	antigravity-acp	native	""	1.6.1	the prompt request; for one sent during a turn only when the turn ends
 receipt	accepted	claude-stream-json	native	""	2.1.353	lifecycle events
@@ -170,6 +197,7 @@ receipt	recheck	claude-code	native	""	2.1.353	""
 receipt	recheck	codex-desktop	native	""	0.179.0-alpha.5.1	""
 receipt	recheck	pi	adapter	""	1.10.0	while the receiver extension stays running; accepted IDs are kept in memory; when several processes have the session open, a new Connection can ask one that did not get the message
 receipt	recheck	grok-cli	unsupported	""	""	""
+receipt	recheck	hermes	native	0.23.2	1.1.0	the latest rows of the conversation, up to 500 and the page size of the gateway, then the queue
 receipt	recheck	cursor-sdk	unsupported	""	""	""
 receipt	recheck	antigravity-acp	adapter	""	1.6.1	Worker.Recheck
 receipt	recheck	claude-stream-json	adapter	""	""	Worker.Recheck
@@ -181,6 +209,7 @@ compile	discovered	claude-code	native	""	2.1.353	""
 compile	discovered	codex-desktop	native	""	0.179.0-alpha.5.1	""
 compile	discovered	pi	native	""	1.10.0	""
 compile	discovered	grok-cli	native	""	2.0.25	""
+compile	discovered	hermes	native	""	1.1.0	the model sees the first 60 characters of the description, or skills.index_desc_limit
 compile	discovered	cursor-sdk	native	""	""	""
 compile	discovered	antigravity-acp	native	""	1.6.1	""
 compile	discovered	claude-stream-json	native	""	2.1.353	""
@@ -192,6 +221,7 @@ compile	explicit_only	claude-code	native	""	2.1.353	""
 compile	explicit_only	codex-desktop	native	""	0.179.0-alpha.5.1	""
 compile	explicit_only	pi	native	""	1.10.0	""
 compile	explicit_only	grok-cli	native	""	2.0.25	""
+compile	explicit_only	hermes	unsupported	""	""	every skill is offered to the model
 compile	explicit_only	cursor-sdk	native	""	""	""
 compile	explicit_only	antigravity-acp	native	""	1.6.1	""
 compile	explicit_only	claude-stream-json	native	""	2.1.353	""
@@ -203,6 +233,7 @@ layout	user	claude-code	native	""	2.1.353	""
 layout	user	codex-desktop	native	""	0.179.0-alpha.5.1	""
 layout	user	pi	native	""	1.10.0	""
 layout	user	grok-cli	native	""	2.0.25	""
+layout	user	hermes	native	""	1.1.0	""
 layout	user	cursor-sdk	native	""	""	""
 layout	user	antigravity-acp	native	""	1.6.1	""
 layout	user	claude-stream-json	native	""	2.1.353	""
@@ -214,6 +245,7 @@ layout	project	claude-code	native	""	2.1.353	""
 layout	project	codex-desktop	native	""	0.179.0-alpha.5.1	""
 layout	project	pi	native	""	1.10.0	""
 layout	project	grok-cli	native	""	2.0.25	only in a folder that the user trusts
+layout	project	hermes	native	""	1.1.0	only in a repository that skills.trusted_project_dirs lists
 layout	project	cursor-sdk	native	""	""	""
 layout	project	antigravity-acp	native	""	1.6.1	""
 layout	project	claude-stream-json	native	""	2.1.353	""
@@ -225,6 +257,7 @@ hook_binding	register	claude-code	native	""	2.1.353	""
 hook_binding	register	codex-desktop	native	""	0.179.0-alpha.5.1	""
 hook_binding	register	pi	adapter	""	1.10.0	""
 hook_binding	register	grok-cli	native	""	2.0.25	runs the command in the root of the repository, not in the directory of the session
+hook_binding	register	hermes	native	""	1.1.0	user hooks only; the command starts where the gateway was started, and events do not tell where the session works; Hermes Agent takes no more than 300 seconds
 hook_binding	register	cursor-sdk	native	""	""	runs the command of a user hook in ~/.cursor, not in the directory of the session; Grok Build runs it too while its features.cursor_hook_entries is on, and Serve cannot tell
 hook_binding	register	antigravity-acp	native	""	1.6.1	runs the command in the directory of hooks.json, not of the session
 hook_binding	register	claude-stream-json	native	""	2.1.353	""
@@ -236,6 +269,7 @@ hook_binding	fail_closed	claude-code	native	2.1.295	2.1.353	""
 hook_binding	fail_closed	codex-desktop	unsupported	""	""	""
 hook_binding	fail_closed	pi	adapter	""	1.10.0	""
 hook_binding	fail_closed	grok-cli	native	""	2.0.25	""
+hook_binding	fail_closed	hermes	native	0.23.2	1.1.0	""
 hook_binding	fail_closed	cursor-sdk	native	""	""	""
 hook_binding	fail_closed	antigravity-acp	unsupported	""	""	""
 hook_binding	fail_closed	claude-stream-json	native	2.1.295	2.1.353	""
@@ -247,6 +281,7 @@ hook_binding	check	claude-code	native	""	2.1.353	""
 hook_binding	check	codex-desktop	native	""	0.179.0-alpha.5.1	asks an App Server of the bundled CLI, not Codex Desktop; adds an installation id, an empty temporary directory and the skills of Codex to a CODEX_HOME that Codex never opened
 hook_binding	check	pi	native	""	1.10.0	""
 hook_binding	check	grok-cli	native	""	2.0.25	asks grok inspect, which adds the user guide to a GROK_HOME that has none; a hook that the user turned off is found by the lines of disabled-hooks, whose form is undocumented
+hook_binding	check	hermes	native	""	1.1.0	asks hermes hooks list and hermes config get
 hook_binding	check	cursor-sdk	unsupported	""	""	""
 hook_binding	check	antigravity-acp	native	""	1.6.1	""
 hook_binding	check	claude-stream-json	native	""	2.1.353	""
@@ -258,6 +293,7 @@ before_tool	observe	claude-code	native	""	2.1.353	""
 before_tool	observe	codex-desktop	native	""	0.179.0-alpha.5.1	""
 before_tool	observe	pi	native	""	1.10.0	""
 before_tool	observe	grok-cli	native	""	2.0.25	""
+before_tool	observe	hermes	native	""	1.1.0	""
 before_tool	observe	cursor-sdk	native	""	""	""
 before_tool	observe	antigravity-acp	native	""	1.6.1	""
 before_tool	observe	claude-stream-json	native	""	2.1.353	""
@@ -269,6 +305,7 @@ before_tool	deny	claude-code	native	""	2.1.353	""
 before_tool	deny	codex-desktop	native	""	0.179.0-alpha.5.1	""
 before_tool	deny	pi	native	""	1.10.0	""
 before_tool	deny	grok-cli	native	""	2.0.25	""
+before_tool	deny	hermes	native	""	1.1.0	""
 before_tool	deny	cursor-sdk	native	""	""	""
 before_tool	deny	antigravity-acp	native	""	1.6.1	""
 before_tool	deny	claude-stream-json	native	""	2.1.353	""
@@ -280,6 +317,7 @@ before_tool	approve	claude-code	native	""	2.1.353	""
 before_tool	approve	codex-desktop	native	""	0.179.0-alpha.5.1	""
 before_tool	approve	pi	unsupported	""	""	""
 before_tool	approve	grok-cli	unsupported	""	2.0.25	a hook that allows a call does not grant the permission
+before_tool	approve	hermes	unsupported	""	""	Hermes Agent has no such answer
 before_tool	approve	cursor-sdk	unsupported	""	""	""
 before_tool	approve	antigravity-acp	native	""	1.6.1	""
 before_tool	approve	claude-stream-json	native	""	2.1.353	""
@@ -291,6 +329,7 @@ before_tool	ask	claude-code	native	""	2.1.353	""
 before_tool	ask	codex-desktop	unsupported	""	""	""
 before_tool	ask	pi	adapter	""	1.10.0	""
 before_tool	ask	grok-cli	native	""	2.0.25	""
+before_tool	ask	hermes	native	""	1.1.0	the prompt shows the reason but not the call, and lets the user allow every later call of the tool that is asked about for the same reason
 before_tool	ask	cursor-sdk	unsupported	""	""	preToolUse accepts ask but does not enforce it
 before_tool	ask	antigravity-acp	native	""	1.6.1	""
 before_tool	ask	claude-stream-json	native	""	2.1.353	""
@@ -302,6 +341,7 @@ after_tool	observe	claude-code	native	""	2.1.353	""
 after_tool	observe	codex-desktop	native	""	0.179.0-alpha.5.1	""
 after_tool	observe	pi	native	""	1.10.0	""
 after_tool	observe	grok-cli	native	""	2.0.25	a shell command that ends with an error is not reported as failed
+after_tool	observe	hermes	native	""	1.1.0	""
 after_tool	observe	cursor-sdk	native	""	""	""
 after_tool	observe	antigravity-acp	native	""	1.6.1	""
 after_tool	observe	claude-stream-json	native	""	2.1.353	""
@@ -313,6 +353,7 @@ after_tool	context	claude-code	native	""	2.1.353	""
 after_tool	context	codex-desktop	native	""	0.179.0-alpha.5.1	""
 after_tool	context	pi	adapter	""	1.10.0	""
 after_tool	context	grok-cli	native	""	2.0.25	""
+after_tool	context	hermes	unsupported	""	""	Hermes Agent reads no answer to post_tool_call
 after_tool	context	cursor-sdk	native	""	""	""
 after_tool	context	antigravity-acp	adapter	""	1.6.1	only for a call that succeeds; the model sees nothing but the error of a failed one
 after_tool	context	claude-stream-json	native	""	2.1.353	""
@@ -324,6 +365,7 @@ session_start	observe	claude-code	native	""	2.1.353	""
 session_start	observe	codex-desktop	native	""	0.179.0-alpha.5.1	""
 session_start	observe	pi	native	""	1.10.0	""
 session_start	observe	grok-cli	native	""	2.0.25	""
+session_start	observe	hermes	native	""	1.1.0	new sessions only
 session_start	observe	cursor-sdk	native	""	""	""
 session_start	observe	antigravity-acp	native	""	1.6.1	""
 session_start	observe	claude-stream-json	native	""	2.1.353	""
@@ -335,6 +377,7 @@ session_start	resume	claude-code	native	""	2.1.353	""
 session_start	resume	codex-desktop	native	""	0.179.0-alpha.5.1	""
 session_start	resume	pi	native	""	1.10.0	""
 session_start	resume	grok-cli	native	""	2.0.25	""
+session_start	resume	hermes	unsupported	""	""	on_session_start does not run for a resumed session
 session_start	resume	cursor-sdk	unknown	""	""	""
 session_start	resume	antigravity-acp	unsupported	""	""	a resumed conversation fires no SessionStart
 session_start	resume	claude-stream-json	native	""	2.1.353	""
@@ -346,6 +389,7 @@ session_start	context	claude-code	native	""	2.1.353	""
 session_start	context	codex-desktop	native	""	0.179.0-alpha.5.1	""
 session_start	context	pi	adapter	""	1.10.0	""
 session_start	context	grok-cli	unsupported	""	2.0.25	Grok Build reads no answer to SessionStart
+session_start	context	hermes	unsupported	""	""	Hermes Agent reads no answer to on_session_start
 session_start	context	cursor-sdk	native	""	""	""
 session_start	context	antigravity-acp	native	""	1.6.1	""
 session_start	context	claude-stream-json	native	""	2.1.353	""
@@ -357,6 +401,7 @@ stop	observe	claude-code	native	""	2.1.353	""
 stop	observe	codex-desktop	native	""	0.179.0-alpha.5.1	""
 stop	observe	pi	native	""	1.10.0	""
 stop	observe	grok-cli	native	""	2.0.25	""
+stop	observe	hermes	native	""	1.1.0	""
 stop	observe	cursor-sdk	native	""	""	""
 stop	observe	antigravity-acp	native	""	1.6.1	""
 stop	observe	claude-stream-json	native	""	2.1.353	""
@@ -368,6 +413,7 @@ stop	continue	claude-code	native	""	2.1.353	""
 stop	continue	codex-desktop	native	""	0.179.0-alpha.5.1	""
 stop	continue	pi	native	""	1.10.0	""
 stop	continue	grok-cli	native	""	2.0.25	at most 8 times in a turn
+stop	continue	hermes	unsupported	""	""	Hermes Agent reads no answer to on_session_end
 stop	continue	cursor-sdk	native	""	""	""
 stop	continue	antigravity-acp	native	""	1.6.1	""
 stop	continue	claude-stream-json	native	""	2.1.353	""
@@ -379,6 +425,7 @@ tool_identity	builtin	claude-code	adapter	""	2.1.353	Grep and Glob are offered t
 tool_identity	builtin	codex-desktop	adapter	""	0.179.0-alpha.5.1	apply_patch was not offered in the verified setup
 tool_identity	builtin	pi	adapter	""	1.10.0	""
 tool_identity	builtin	grok-cli	adapter	""	2.0.25	web_search and web_fetch were not offered in the verified setup
+tool_identity	builtin	hermes	adapter	""	1.1.0	grep and glob are one tool
 tool_identity	builtin	cursor-sdk	adapter	""	""	""
 tool_identity	builtin	antigravity-acp	adapter	""	1.6.1	read_url_content was not offered in the verified setup
 tool_identity	builtin	claude-stream-json	adapter	""	2.1.353	""
@@ -390,6 +437,7 @@ tool_identity	mcp	claude-code	adapter	""	2.1.353	""
 tool_identity	mcp	codex-desktop	adapter	""	0.179.0-alpha.5.1	""
 tool_identity	mcp	pi	adapter	""	1.10.0	""
 tool_identity	mcp	grok-cli	adapter	""	2.0.25	""
+tool_identity	mcp	hermes	adapter	""	1.1.0	""
 tool_identity	mcp	cursor-sdk	adapter	""	""	hooks name the tool without its server
 tool_identity	mcp	antigravity-acp	adapter	""	1.6.1	""
 tool_identity	mcp	claude-stream-json	adapter	""	2.1.353	""
@@ -401,6 +449,7 @@ tool_identity	shell	claude-code	adapter	""	2.1.353	""
 tool_identity	shell	codex-desktop	adapter	""	0.179.0-alpha.5.1	""
 tool_identity	shell	pi	adapter	""	1.10.0	""
 tool_identity	shell	grok-cli	adapter	""	2.0.25	""
+tool_identity	shell	hermes	adapter	""	1.1.0	""
 tool_identity	shell	cursor-sdk	adapter	""	""	""
 tool_identity	shell	antigravity-acp	adapter	""	1.6.1	""
 tool_identity	shell	claude-stream-json	adapter	""	2.1.353	""
@@ -412,6 +461,7 @@ tool_exposure	builtin	claude-code	native	""	2.1.353	""
 tool_exposure	builtin	codex-desktop	native	""	0.179.0-alpha.5.1	web_search, shell and subagent only
 tool_exposure	builtin	pi	native	""	1.10.0	""
 tool_exposure	builtin	grok-cli	native	""	2.0.25	web_search, web_fetch and subagent only
+tool_exposure	builtin	hermes	unsupported	""	""	APK does not write the toolsets of Hermes Agent
 tool_exposure	builtin	cursor-sdk	native	""	""	""
 tool_exposure	builtin	antigravity-acp	unsupported	""	""	rules refuse a call but the tool stays visible
 tool_exposure	builtin	claude-stream-json	native	""	2.1.353	""
@@ -423,6 +473,7 @@ tool_exposure	mcp	claude-code	native	""	2.1.353	""
 tool_exposure	mcp	codex-desktop	native	""	0.179.0-alpha.5.1	""
 tool_exposure	mcp	pi	native	""	1.10.0	""
 tool_exposure	mcp	grok-cli	native	""	2.0.25	""
+tool_exposure	mcp	hermes	unsupported	""	""	APK does not write the tool filters of an MCP server of Hermes Agent
 tool_exposure	mcp	cursor-sdk	unsupported	""	""	the SDK has no filter for MCP tools
 tool_exposure	mcp	antigravity-acp	native	""	1.6.1	servers in mcp_config.json only
 tool_exposure	mcp	claude-stream-json	native	""	2.1.353	""
@@ -434,6 +485,7 @@ tool_exposure	show_mcp	claude-code	adapter	""	2.1.353	""
 tool_exposure	show_mcp	codex-desktop	native	""	0.179.0-alpha.5.1	""
 tool_exposure	show_mcp	pi	native	""	1.10.0	""
 tool_exposure	show_mcp	grok-cli	adapter	""	2.0.25	""
+tool_exposure	show_mcp	hermes	unsupported	""	""	see mcp
 tool_exposure	show_mcp	cursor-sdk	unsupported	""	""	the SDK has no filter for MCP tools
 tool_exposure	show_mcp	antigravity-acp	native	""	1.6.1	servers in mcp_config.json only
 tool_exposure	show_mcp	claude-stream-json	adapter	""	2.1.353	""
@@ -445,6 +497,7 @@ tool_exposure	reach	claude-code	native	""	2.1.355	not scripted
 tool_exposure	reach	codex-desktop	native	""	0.179.0	the model decides which paths there are; checked with the bundled CLI, not Codex Desktop
 tool_exposure	reach	pi	native	""	1.10.0	""
 tool_exposure	reach	grok-cli	unsupported	""	""	the model looks up every MCP tool, and can call each from a program
+tool_exposure	reach	hermes	unsupported	""	""	""
 tool_exposure	reach	cursor-sdk	unsupported	""	""	""
 tool_exposure	reach	antigravity-acp	native	""	1.6.2	not scripted; servers in mcp_config.json only
 tool_exposure	reach	claude-stream-json	native	""	2.1.353	not scripted
@@ -456,6 +509,7 @@ mcp_server	start	claude-code	unsupported	""	""	the harness starts every server o
 mcp_server	start	codex-desktop	native	""	0.179.0	the entry of a project counts more than that of the user; checked with the bundled CLI, not Codex Desktop
 mcp_server	start	pi	native	""	1.11.0	the entry of a project counts more than that of the user
 mcp_server	start	grok-cli	native	""	2.0.25	the entry of a project replaces that of the user; a server that disabled_mcp_servers in the user's config.toml names stays off
+mcp_server	start	hermes	unsupported	""	""	APK does not write the MCP servers of Hermes Agent
 mcp_server	start	cursor-sdk	unsupported	""	""	the SDK starts every server it is given
 mcp_server	start	antigravity-acp	unsupported	""	""	the harness launches a disabled server too and only hides its tools, which a Hide of the server asks for
 mcp_server	start	claude-stream-json	unsupported	""	""	the harness starts every server of the user; it keeps a list per project of those to leave out, which is not written
@@ -467,6 +521,7 @@ mcp_server	toggle	claude-code	unsupported	""	""	the entry has no such key
 mcp_server	toggle	codex-desktop	native	""	0.179.0	checked with the bundled CLI, not Codex Desktop
 mcp_server	toggle	pi	native	""	1.11.0	""
 mcp_server	toggle	grok-cli	native	""	2.0.25	""
+mcp_server	toggle	hermes	unsupported	""	""	see start
 mcp_server	toggle	cursor-sdk	unsupported	""	""	the entry has no such key
 mcp_server	toggle	antigravity-acp	native	""	1.6.2	disabled only hides the tools; servers in mcp_config.json only
 mcp_server	toggle	claude-stream-json	unsupported	""	""	the entry has no such key
@@ -478,6 +533,7 @@ mcp_server	switch	claude-code	native	""	2.1.355	/mcp turns off for one project w
 mcp_server	switch	codex-desktop	unknown	""	""	only seen in the source of its settings page; the bundled CLI saves such a change in config.toml
 mcp_server	switch	pi	native	""	1.11.0	/mcp deletes the key of the user, or sets it for the project
 mcp_server	switch	grok-cli	native	""	2.0.25	/mcps; it also changes disabled_mcp_servers in the user's config.toml, the only place that shows it for a server of a project
+mcp_server	switch	hermes	unknown	""	""	""
 mcp_server	switch	cursor-sdk	unsupported	""	""	a worker has no app to do it in
 mcp_server	switch	antigravity-acp	unsupported	""	""	a worker has no app to do it in; Antigravity CLI changes the same entry
 mcp_server	switch	claude-stream-json	unsupported	""	""	a worker has no app to do it in
@@ -489,6 +545,7 @@ tool_permission	allow	claude-code	native	""	2.1.353	""
 tool_permission	allow	codex-desktop	native	""	0.179.0-alpha.5.1	""
 tool_permission	allow	pi	native	""	1.10.0	the harness never asks
 tool_permission	allow	grok-cli	native	""	2.0.25	""
+tool_permission	allow	hermes	unsupported	""	""	no hook can approve a call
 tool_permission	allow	cursor-sdk	unsupported	""	""	""
 tool_permission	allow	antigravity-acp	native	""	1.6.1	""
 tool_permission	allow	claude-stream-json	native	""	2.1.353	""
@@ -500,6 +557,7 @@ tool_permission	ask	claude-code	native	""	2.1.353	tool/conditions.tsv has the la
 tool_permission	ask	codex-desktop	native	""	0.179.0-alpha.5.1	command prefixes and MCP tools only; tool/conditions.tsv has the launches where nobody is asked
 tool_permission	ask	pi	adapter	""	1.10.0	""
 tool_permission	ask	grok-cli	native	""	2.0.25	tool/conditions.tsv has the launches where nobody is asked
+tool_permission	ask	hermes	adapter	""	1.1.0	tool/conditions.tsv has the launches where nobody is asked
 tool_permission	ask	cursor-sdk	unsupported	""	""	""
 tool_permission	ask	antigravity-acp	native	""	1.6.1	tool/conditions.tsv has the launches where nobody is asked
 tool_permission	ask	claude-stream-json	native	""	2.1.353	tool/conditions.tsv has the launches where nobody is asked
@@ -511,6 +569,7 @@ tool_permission	deny	claude-code	native	""	2.1.353	""
 tool_permission	deny	codex-desktop	native	""	0.179.0-alpha.5.1	edit and write only together
 tool_permission	deny	pi	adapter	""	1.10.0	""
 tool_permission	deny	grok-cli	native	""	2.0.25	edit and write only together
+tool_permission	deny	hermes	adapter	""	1.1.0	""
 tool_permission	deny	cursor-sdk	native	""	""	edit and write only together; MCP tools only when every server is described with its tools
 tool_permission	deny	antigravity-acp	native	""	1.6.1	""
 tool_permission	deny	claude-stream-json	native	""	2.1.353	""
@@ -522,6 +581,7 @@ tool_permission	rest	claude-code	adapter	""	2.1.353	""
 tool_permission	rest	codex-desktop	adapter	""	0.179.0-alpha.5.1	deny only, because an approval would also answer what a rule of the user asks about; checked with the bundled CLI, not Codex Desktop
 tool_permission	rest	pi	adapter	""	1.10.0	""
 tool_permission	rest	grok-cli	adapter	""	2.0.25	""
+tool_permission	rest	hermes	adapter	""	1.1.0	deny and ask only
 tool_permission	rest	cursor-sdk	adapter	""	""	deny only; every MCP server has to be described with its tools
 tool_permission	rest	antigravity-acp	adapter	""	1.6.1	""
 tool_permission	rest	claude-stream-json	adapter	""	2.1.353	""
@@ -533,6 +593,7 @@ model_catalog	list	claude-code	native	""	2.1.353	the models of the picker; any o
 model_catalog	list	codex-desktop	native	""	0.179.0-alpha.5.1	asks an App Server of the bundled CLI, not Codex Desktop; a signed-in one renews models_cache.json
 model_catalog	list	pi	native	""	1.10.0	models with a sign-in or key only; runs the extensions of the user
 model_catalog	list	grok-cli	native	""	2.0.25	"reads ""grok models"", which prints only IDs; not verified with a signed-in account"
+model_catalog	list	hermes	unsupported	""	""	no command prints the models
 model_catalog	list	cursor-sdk	native	""	""	FromCursor reads what the caller got from Cursor.models.list(); never tried with a Cursor account
 model_catalog	list	antigravity-acp	native	""	1.6.1	"reads ""agy models""; the efforts of a model without one in its name are unknown"
 model_catalog	list	claude-stream-json	native	""	2.1.353	the models of the picker; any other one has to be named with --model in the query
@@ -544,6 +605,7 @@ model_catalog	window	claude-code	native	""	2.1.353	for the models that the query
 model_catalog	window	codex-desktop	native	""	0.179.0-alpha.5.1	"reads ""codex debug models"""
 model_catalog	window	pi	native	""	1.10.0	128000 for a model whose entry has none
 model_catalog	window	grok-cli	unsupported	""	2.0.25	grok models prints only IDs
+model_catalog	window	hermes	unsupported	""	""	see list
 model_catalog	window	cursor-sdk	native	""	""	that of the default variant
 model_catalog	window	antigravity-acp	unsupported	""	""	Antigravity does not tell
 model_catalog	window	claude-stream-json	native	""	2.1.353	for the models that the query names; about ten count_tokens requests each, on the account of the user
@@ -555,6 +617,7 @@ auto_compaction	launch	claude-code	native	2.1.221	2.1.353	""
 auto_compaction	launch	codex-desktop	unsupported	""	""	Codex Desktop has no launch options for a thread
 auto_compaction	launch	pi	unsupported	""	""	no option; settings of its own need an --agent-dir of its own
 auto_compaction	launch	grok-cli	unsupported	""	""	no option, and GROK_CONFIG does not take the setting
+auto_compaction	launch	hermes	unsupported	""	""	APK does not write the compression settings of Hermes Agent
 auto_compaction	launch	cursor-sdk	unsupported	""	""	compacts by itself; no option for where
 auto_compaction	launch	antigravity-acp	native	1.5.32	1.6.1	""
 auto_compaction	launch	claude-stream-json	native	2.1.221	2.1.353	""
@@ -566,6 +629,7 @@ auto_compaction	model	claude-code	native	2.1.288	2.1.353	""
 auto_compaction	model	codex-desktop	unsupported	""	""	its setting counts for every model
 auto_compaction	model	pi	native	""	1.10.0	""
 auto_compaction	model	grok-cli	native	""	2.0.25	in whole percents of the window; not verified with a model that xAI hosts
+auto_compaction	model	hermes	unsupported	""	""	see launch
 auto_compaction	model	cursor-sdk	unsupported	""	""	compacts by itself; no option for where
 auto_compaction	model	antigravity-acp	unsupported	""	""	only a variable for one launch
 auto_compaction	model	claude-stream-json	native	2.1.288	2.1.353	""
@@ -577,6 +641,7 @@ auto_compaction	every_model	claude-code	native	""	2.1.353	""
 auto_compaction	every_model	codex-desktop	native	""	0.179.0-alpha.5.1	checked on the App Server of the bundled CLI; when Codex Desktop reads the setting is unknown
 auto_compaction	every_model	pi	native	""	1.10.0	one distance from the end of each window
 auto_compaction	every_model	grok-cli	native	""	2.0.25	one percent of each window
+auto_compaction	every_model	hermes	unsupported	""	""	see launch
 auto_compaction	every_model	cursor-sdk	unsupported	""	""	compacts by itself; no option for where
 auto_compaction	every_model	antigravity-acp	unsupported	""	""	only a variable for one launch
 auto_compaction	every_model	claude-stream-json	native	""	2.1.353	""
@@ -588,6 +653,7 @@ auto_compaction	query	claude-code	adapter	""	2.1.357	with AllowProvider only; us
 auto_compaction	query	codex-desktop	unknown	""	""	""
 auto_compaction	query	pi	adapter	""	1.11.0	a temporary extension asks Pi for the model's reserve; needs the window from List
 auto_compaction	query	grok-cli	unknown	""	""	""
+auto_compaction	query	hermes	unknown	""	""	""
 auto_compaction	query	cursor-sdk	unknown	""	""	""
 auto_compaction	query	antigravity-acp	unsupported	""	1.6.2	session/new does not report the service's threshold
 auto_compaction	query	claude-stream-json	adapter	""	2.1.357	with AllowProvider only; uses the window ahead for a new session, which a large first turn can widen; unknown with a percentage override, and after about 5 s for models with the source model-default and no window ahead, such as claude-opus-4-6 and claude-sonnet-4-6 (200K)
@@ -599,6 +665,7 @@ compact_now	request	claude-code	unsupported	""	""	not an idle worker that Compac
 compact_now	request	codex-desktop	unsupported	""	""	not an idle worker that CompactNow drives
 compact_now	request	pi	unsupported	""	""	not an idle worker that CompactNow drives
 compact_now	request	grok-cli	unsupported	""	""	not an idle worker that CompactNow drives
+compact_now	request	hermes	unsupported	""	""	not an idle worker that CompactNow drives
 compact_now	request	cursor-sdk	native	""	1.6.1	Open the agent with the intended model and an APK-readable local store; call from the process that owns the agent. Verified with a loopback backend.
 compact_now	request	antigravity-acp	unsupported	""	1.6.2	ACP can run /compact as ordinary input after reopening a saved session, making a model call and writing an extra turn. No dedicated compaction request was found.
 compact_now	request	claude-stream-json	native	""	2.1.355	Launch with stream-JSON input/output and slash commands enabled; keep session persistence enabled and use the worker's configuration directory.
@@ -610,6 +677,7 @@ compact_now	model	claude-code	unsupported	""	""	""
 compact_now	model	codex-desktop	unsupported	""	""	""
 compact_now	model	pi	unsupported	""	""	""
 compact_now	model	grok-cli	unsupported	""	""	""
+compact_now	model	hermes	unsupported	""	""	""
 compact_now	model	cursor-sdk	unsupported	""	""	Choose the model when opening the agent; a model in the request must match that configuration.
 compact_now	model	antigravity-acp	unsupported	""	""	""
 compact_now	model	claude-stream-json	native	""	2.1.355	set_model validates the model with a request of its own
@@ -621,6 +689,7 @@ compact_idle	request	claude-code	adapter	2.1.333	2.1.358	needs the plugin of mes
 compact_idle	request	codex-desktop	unsupported	""	""	the App Server that runs its open threads speaks private stdio
 compact_idle	request	pi	adapter	""	1.11.0	needs the current message.PiReceiver; an earlier one reads as unsupported
 compact_idle	request	grok-cli	unsupported	""	2.0.25	no public route into an open TUI yet
+compact_idle	request	hermes	native	0.23.2	1.1.0	joining the session runs the on_session_open hooks of the user
 compact_idle	request	cursor-sdk	unsupported	""	""	a worker; see compact_now
 compact_idle	request	antigravity-acp	unsupported	""	""	a worker; see compact_now
 compact_idle	request	claude-stream-json	unsupported	""	""	a worker; see compact_now

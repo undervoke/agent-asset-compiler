@@ -5,6 +5,7 @@ claude-code	claude-code	interactive	CLAUDE_CODE_SESSION_ID
 codex-desktop	codex	interactive	CODEX_THREAD_ID
 pi	pi	interactive	PI_SESSION_ID
 grok-cli	grok	interactive	GROK_SESSION_ID
+hermes	hermes	interactive	HERMES_SESSION_ID
 cursor-sdk	cursor	worker	""
 antigravity-acp	antigravity	worker	ANTIGRAVITY_CONVERSATION_ID
 claude-stream-json	claude-code	worker	CLAUDE_CODE_SESSION_ID

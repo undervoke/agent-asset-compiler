@@ -50,8 +50,8 @@ func Serve(surface session.Surface, in io.Reader, out io.Writer, handle func(Eve
 var errNoEvent = errors.New("the hook ran for no event of the surface")
 
 // payload joins the input fields of every harness that runs commands itself.
-// Claude Code, Codex and Cursor use snake case, Antigravity camel case and Grok
-// Build both.
+// Claude Code, Codex, Cursor and Hermes Agent use snake case, Antigravity camel
+// case and Grok Build both.
 type payload struct {
 	HookEventName      string          `json:"hook_event_name"`
 	SessionID          string          `json:"session_id"`
@@ -77,6 +77,11 @@ type payload struct {
 		ID, Name string
 		Args     json.RawMessage
 	} `json:"toolCall"`
+	Extra struct { // of Hermes Agent
+		ToolCallID   string          `json:"tool_call_id"`
+		Result       json.RawMessage `json:"result"`
+		ErrorMessage json.RawMessage `json:"error_message"`
+	} `json:"extra"`
 }
 
 // decode reads a native event. OpenCode and Pi run APK's own adapter, which
@@ -93,6 +98,9 @@ func decode(harness string, raw []byte) (Event, payload, error) {
 	if harness == "claude-code" && p.AgyEvent != "" { // Grok Build ran it
 		return Event{}, p, errNoEvent
 	}
+	if harness == "hermes" {
+		p.CWD = "" // that of the gateway, wherever the session works
+	}
 	p.HookEventName = cmp.Or(p.HookEventName, p.AgyEvent)
 	event := Event{Identity: session.Identity{Harness: harness, ID: cmp.Or(p.SessionID, p.ConversationID, p.AgyConversation)}, CWD: p.CWD}
 	for _, row := range bindings {
@@ -107,9 +115,9 @@ func decode(harness string, raw []byte) (Event, payload, error) {
 	case BeforeTool, AfterTool:
 		event.Tool = p.tool(harness)
 		event.Permission = p.HookEventName == "PermissionRequest"
-		failure := first(p.Error, p.ErrorMessage)
+		failure := first(p.Error, p.ErrorMessage, p.Extra.ErrorMessage)
 		event.Failed = len(failure) > 0
-		event.Result = first(failure, p.ToolResponse, p.ToolOutput, p.Result)
+		event.Result = first(failure, p.ToolResponse, p.ToolOutput, p.Result, p.Extra.Result)
 	case SessionStart:
 		if p.Source != "" {
 			resumed := p.Source != "startup" && p.Source != "clear" && p.Source != "new"
@@ -134,7 +142,7 @@ func (p payload) tool(harness string) *Tool {
 	if harness == "grok" && strings.Contains(p.ToolName, "__") {
 		call.Input = unwrapped(call)
 	}
-	return &Tool{call, p.ToolUseID}
+	return &Tool{call, cmp.Or(p.ToolUseID, p.Extra.ToolCallID)}
 }
 
 // unwrapped returns the arguments of an MCP tool, which Grok Build puts beside
@@ -169,6 +177,8 @@ func encode(event Event, native payload, reply Reply) any {
 		return encodeAntigravity(event, native, reply)
 	case "cursor":
 		return encodeCursor(reply)
+	case "hermes":
+		return encodeHermes(reply)
 	case "opencode", "pi":
 		return reply
 	}
@@ -232,6 +242,17 @@ func encodeCursor(reply Reply) object {
 		return object{"additional_context": reply.Context}
 	case reply.Continue != "":
 		return object{"followup_message": reply.Continue}
+	}
+	return object{}
+}
+
+func encodeHermes(reply Reply) object {
+	switch reply.Decision {
+	case Deny:
+		return object{"action": "block", "message": reply.Reason}
+	case Ask:
+		// Its approve asks the user.
+		return object{"action": "approve", "message": reply.Reason}
 	}
 	return object{}
 }

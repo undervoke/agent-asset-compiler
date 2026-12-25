@@ -5,6 +5,7 @@ ask_tool	codex		text		request_user_input or request_user_input_async
 ask_tool	pi		text		ask_user_question
 ask_tool	antigravity		text		ask_question
 ask_tool	grok		text		AskQuestion
+ask_tool	hermes		text		clarify
 mcp_call	claude-code		direct		""
 mcp_call	opencode		direct		""
 mcp_call	codex		direct		""
@@ -12,6 +13,7 @@ mcp_call	pi		proxy		mcp
 mcp_call	antigravity		direct		""
 mcp_call	cursor		direct		""
 mcp_call	grok		direct		""
+mcp_call	hermes		direct		""
 skill_name	claude-code		rule		alias
 skill_name	opencode		rule		alias
 skill_name	codex		rule		id
@@ -19,6 +21,7 @@ skill_name	pi		rule		hyphenated-alias
 skill_name	antigravity		rule		id
 skill_name	cursor		rule		id
 skill_name	grok		rule		hyphenated-alias
+skill_name	hermes		rule		hyphenated-alias
 peer_invocation	claude-code		prefix		/
 peer_invocation	claude-code		rule		alias
 peer_invocation	opencode		prefix		@
@@ -33,6 +36,8 @@ peer_invocation	cursor		prefix		/
 peer_invocation	cursor		rule		alias
 peer_invocation	grok		prefix		/
 peer_invocation	grok		rule		hyphenated-alias
+peer_invocation	hermes		prefix		/
+peer_invocation	hermes		rule		hyphenated-alias
 when_to_use	claude-code		frontmatter	when_to_use	""
 argument_hint	claude-code		frontmatter	argument-hint	""
 arguments	claude-code		frontmatter	arguments	""
@@ -69,6 +74,8 @@ user_skills	antigravity		path	home	.gemini/config/skills
 user_skills	cursor		path	home	.cursor/skills
 user_skills	grok		path	grok_home	skills
 user_skills	grok		path	home	.grok/skills
+user_skills	hermes		path	hermes_home	skills
+user_skills	hermes		path	home	.hermes/skills
 project_skills	claude-code		path	project	.claude/skills
 project_skills	opencode		path	project	.opencode/skills
 project_skills	codex		path	project	.codex/skills
@@ -76,3 +83,4 @@ project_skills	pi		path	project	.pi/skills
 project_skills	antigravity		path	project	.agents/skills
 project_skills	cursor		path	project	.cursor/skills
 project_skills	grok		path	project	.grok/skills
+project_skills	hermes		path	project	.hermes/skills

@@ -270,3 +270,22 @@ func TestAntigravityACPPermission(t *testing.T) {
 	r.prompt(agyACP(r))
 	r.enforced()
 }
+
+func TestHermesPermission(t *testing.T) {
+	r := hermesRig(t)
+	r.permissions(session.Hermes, hermesTool, tool.Condition{"approvals.mode": "smart", "yolo": "false"})
+	r.approveHermes()
+	r.send(startHermes(r, "--tui"), "OPEN-0")
+	r.reaches(session.Waiting)
+	if r.exists("work/asked") {
+		t.Fatal("ran before the user answered")
+	}
+	tmux := []string{"-S", filepath.Join(r.home, "tmux")}
+	r.wait("the prompt", func() bool {
+		screen, _ := r.command("tmux", append(tmux, "capture-pane", "-p")...).Output()
+		return strings.Contains(string(screen), "Allow once")
+	})
+	r.asked.Add(1)
+	r.command("tmux", append(tmux, "send-keys", "Enter")...).Run()
+	r.enforced()
+}

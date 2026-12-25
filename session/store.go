@@ -28,6 +28,7 @@ import (
 //	             --session-dir does
 //	antigravity  the --gemini_dir
 //	grok         GROK_HOME
+//	hermes       HERMES_HOME, which differs by profile
 //	cursor       the directory given to JsonlLocalAgentStore
 type Store struct {
 	Surface Surface `json:"surface"`
@@ -109,6 +110,7 @@ var archives = map[string]archive{
 	"pi":          {listPi, readPi, writePi},
 	"antigravity": {listAntigravity, readAntigravity, writeAntigravity},
 	"grok":        {listGrok, nil, nil},
+	"hermes":      {listHermes, nil, nil},
 	"cursor":      {listCursor, readCursor, writeCursor},
 }
 
@@ -129,6 +131,8 @@ func (h Host) Store(surface Surface) (Store, error) {
 		s.Dir = cmp.Or(h.GeminiDir, h.dir("", ".gemini"))
 	case "grok":
 		s.Dir = h.dir("GROK_HOME", ".grok")
+	case "hermes":
+		s.Dir = h.dir("HERMES_HOME", ".hermes")
 	case "cursor":
 		return s, errors.New("the Cursor SDK has no default store; pass the directory given to JsonlLocalAgentStore")
 	default:
